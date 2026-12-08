@@ -12,29 +12,19 @@ Built with three.js, Lenis smooth scroll and MediaPipe hand tracking. No build s
 
 ## Control it with your hands
 
-Press **Hand control** in the top-right corner and allow the camera. A coach panel shows the gestures that work in the chapter you are in.
-Video stays on your device: frames go to the hand model running in your browser and nowhere else.
+Press **Hand control** in the top-right corner and allow the camera. Four moves, one hand:
 
-| Gesture | What it does | Where |
-|---|---|---|
-| Point | Aim the cursor | Everywhere |
-| Pinch | Go through the portal: dive into the star you point at, or on to the next film, universe or chapter | Everywhere |
-| Close an open hand (grab) | Click what you point at: Watch, Open case file, any button | Everywhere |
-| Open palm, move up or down | Move forward or back through time (scroll) | Everywhere; inside a case file, it scrolls the file |
-| Swipe left or right | Next or previous film on the timeline, universe in the portals, or case file | Timeline, portals, case file, elsewhere: chapter |
-| Raise an open hand | Step onto the timeline | Landing |
-| Pull two fists apart | Break the Sacred Timeline (Nexus event) | End of the timeline, Nexus |
-| Hold a fist (1.6 s) | Prune: close the case file, or go back a chapter | Everywhere |
-| Thumbs up | Stamp a title into your watch path; at the end, copy the path | Case file, portals, exit |
-| Twist your hand | Turn the multiverse | Starmap |
-| Pinch with both hands, spread or squeeze | Zoom the multiverse | Starmap |
-| Clap | Trigger an incursion: crossovers light up | Starmap, Convergence |
-| Both hands wide, hold | Hold every timeline together | Convergence |
+| Gesture | What it does |
+|---|---|
+| 🤏 Pinch | Fly through the portal to the next stop: the next film, the Nexus, the next universe, the starmap. Pinch while pointing at a star to dive into it. |
+| 👋 Wave | Open the case file for what you are looking at |
+| ✌️ Two fingers (V), hold | Play its video (trailer) |
+| ✋ Open palm, hold still | Go back: close the case file, or fly back one stop |
 
-Two hands can belong to two people, so two people can play together.
-Mouse, touch and keyboard work everywhere too.
+Your index finger aims the cursor. Video stays on your device: frames go to the hand model running in your browser and nowhere else.
+If the browser blocks the video tab, allow pop-ups for the site once (icon at the right of the address bar).
 
-Hand control needs a secure page (HTTPS or `localhost`) and camera permission.
+Mouse, touch and keyboard work everywhere too. Hand control needs a secure page (HTTPS or `localhost`) and camera permission.
 
 ## Run it locally
 

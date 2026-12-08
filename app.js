@@ -251,9 +251,9 @@ const stars = TITLES.map((t, i) => {
 
 /* ---------------- labels (DOM, projected each frame) ---------------- */
 const labelsEl = $('#labels'); const labels = [];
-function addLabel({ text, sub, color, pos, onClick, cls = '', prio = 0 }) {
+function addLabel({ text, sub, color, pos, onClick, cls = '', prio = 0, id = '' }) {
   const el = document.createElement(onClick ? 'button' : 'div');
-  el.className = 'lab ' + cls; el.style.setProperty('--c', color);
+  el.className = 'lab ' + cls; el.style.setProperty('--c', color); if (id) el.dataset.id = id;
   if (onClick) { el.type = 'button'; el.addEventListener('click', (e) => onClick(e)); }
   const o = document.createElement('span'); o.className = 'o';
   const tx = document.createElement('span'); tx.textContent = text;
@@ -261,9 +261,9 @@ function addLabel({ text, sub, color, pos, onClick, cls = '', prio = 0 }) {
   el.append(o, tx); labelsEl.append(el);
   const L = { el, pos, vis: 0, dim: false, prio, w: cls.includes('mini') ? 26 : 40 + Math.max(text.length, (sub || '').length * .9) * 7.2 }; labels.push(L); labels.sort((a, b) => b.prio - a.prio); return L;
 }
-nodes.forEach((n) => { n.label = addLabel({ text: byId[n.id].t, sub: String(byId[n.id].y), color: '#FFC257', pos: () => n.p, onClick: (e) => openFile(n.id, e.clientX, e.clientY) }); });
-branches.forEach((b) => { b.label = addLabel({ text: b.t.t, sub: b.u.code + ' · ' + b.t.y, color: b.u.color, pos: () => b.end, onClick: (e) => openFile(b.id, e.clientX, e.clientY) }); });
-stars.forEach((s) => { s.label = addLabel({ text: s.t.t, sub: s.t.y + (s.t.rel >= 4 ? ' · essential' : ''), color: s.cl.u.color, pos: () => s.pos, cls: s.t.rel >= 4 ? '' : 'mini', prio: s.t.rel, onClick: (e) => openFile(s.t.id, e.clientX, e.clientY) }); });
+nodes.forEach((n) => { n.label = addLabel({ text: byId[n.id].t, sub: String(byId[n.id].y), color: '#FFC257', id: n.id, pos: () => n.p, onClick: (e) => openFile(n.id, e.clientX, e.clientY) }); });
+branches.forEach((b) => { b.label = addLabel({ text: b.t.t, sub: b.u.code + ' · ' + b.t.y, color: b.u.color, id: b.id, pos: () => b.end, onClick: (e) => openFile(b.id, e.clientX, e.clientY) }); });
+stars.forEach((s) => { s.label = addLabel({ text: s.t.t, sub: s.t.y + (s.t.rel >= 4 ? ' · essential' : ''), color: s.cl.u.color, id: s.t.id, pos: () => s.pos, cls: s.t.rel >= 4 ? '' : 'mini', prio: s.t.rel, onClick: (e) => openFile(s.t.id, e.clientX, e.clientY) }); });
 const doomLabel = addLabel({ text: 'Avengers: Doomsday', sub: 'December 18, 2026', color: DOOM.color, pos: () => B, cls: 'year', prio: 9 });
 const vTmp = new THREE.Vector3();
 function placeLabels() {
@@ -716,71 +716,78 @@ requestAnimationFrame(frame);
 })();
 
 /* ---------------- hand control ---------------- */
-function enterPortal(x, y) {
-  portalBurst(x, y, getComputedStyle(document.body).getPropertyValue('--accent').trim() || DOOM.color); flash(.5);
-  const lab = document.elementFromPoint(x, y)?.closest('.lab');
-  if (lab) { lab.click(); return; }                                   // a star: dive into its case file
-  if (drawer.classList.contains('open')) { const i = TITLES.findIndex((t) => t.id === fileId); openFile(TITLES[(i + 1) % TITLES.length].id, x, y); return; }
-  if (chapter === 'timeline') { const cur = S.timeline.p * .9 + .07; const k = NODE_T.findIndex((t) => t > cur + .01); if (k >= 0) { goTo('timeline', clamp((NODE_T[k] - .07) / .9)); return; } }
-  if (chapter === 'branches') { const j = Math.floor(S.branches.p * TOUR.length) + 1; if (j < TOUR.length) { goTo('branches', (j + .55) / TOUR.length); return; } }
-  if (chapter === 'nexus') { goTo('branches', .02); return; }
-  const i = ORDER.indexOf(chapter); if (i < ORDER.length - 1) goTo(ORDER[i + 1], ORDER[i + 1] === 'starmap' ? .12 : 0);
+// Four moves. Pinch flies you through the portal to the next stop, wave opens the case file,
+// two fingers (V) play its video, an open palm held still takes you back.
+const FLY = 3.4; // seconds: slow enough to watch the portal clip scrub past
+function stops() { // every place the story pauses, in scroll order
+  const list = [{ ch: 'intro', f: 0 }];
+  NODE_T.forEach((t) => list.push({ ch: 'timeline', f: clamp((t - .07) / .9) }));
+  list.push({ ch: 'nexus', f: .35 });
+  TOUR.forEach((_, j) => list.push({ ch: 'branches', f: (j + .55) / TOUR.length }));
+  list.push({ ch: 'starmap', f: .12 }, { ch: 'convergence', f: .5 }, { ch: 'exit', f: 0 });
+  return list.map((s) => ({ ...s, y: S[s.ch].top + (s.ch === 'exit' ? 0 : s.f * Math.max(0, S[s.ch].len - innerHeight)) }));
 }
-// What your hands can do right now: one panel that follows you through the story.
-const COACH = {
-  intro: [['palm', '✋', 'Raise an open hand', 'step onto the timeline'], ['palm', '↕', 'Open palm up / down', 'move through time'], ['pinch', '🤏', 'Pinch', 'go through the portal'], ['fist', '✊', 'Close your open hand', 'click what you point at']],
-  timeline: [['pinch', '🤏', 'Pinch', 'through the portal to the next film'], ['fist', '✊', 'Close your hand on a star', 'open its case file'], ['fist', '✊✊', 'Pull two fists apart', 'break the timeline']],
-  nexus: [['pinch', '🤏', 'Pinch', 'fall into the portal'], ['fist', '✊✊', 'Pull two fists apart', 'tear it open'], ['palm', '↕', 'Open palm', 'move through time']],
-  branches: [['pinch', '🤏', 'Pinch', 'through to the next universe'], ['fist', '✊', 'Close your hand on a button', 'click it: Watch, case file'], ['thumbs', '👍', 'Thumbs up', 'stamp it to your path']],
-  starmap: [['pinch', '🤏', 'Pinch a star', 'dive into it'], ['point', '↻', 'Twist your hand', 'turn the multiverse'], ['pinch', '🤏🤏', 'Pinch with both hands', 'spread to zoom'], ['clap', '👏', 'Clap', 'trigger an incursion']],
-  convergence: [['wide', '🙌', 'Both hands wide, hold', 'hold every timeline'], ['fist', '✊', 'Close your hand on Hold', 'hold for a moment'], ['pinch', '🤏', 'Pinch', 'on to the exit']],
-  exit: [['fist', '✊', 'Close your hand on Watch', 'open it'], ['thumbs', '👍', 'Thumbs up', 'copy your watch path'], ['palm', '↕', 'Open palm', 'scroll']],
-  file: [['fist', '✊', 'Close your hand on Watch now', 'click it'], ['pinch', '🤏', 'Pinch', 'through to the next file'], ['thumbs', '👍', 'Thumbs up', 'stamp it · hold a fist to close']],
+function fly(dir) {
+  const y = scrollY(), L = stops(); let t;
+  if (dir > 0) t = L.find((s) => s.y > y + 40); else t = [...L].reverse().find((s) => s.y < y - 40);
+  if (!t) return false;
+  if (lenis) lenis.scrollTo(t.y, { duration: FLY, easing: (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2) });
+  else window.scrollTo({ top: t.y, behavior: 'smooth' });
+  return true;
+}
+function focusTitle(x, y) { // what you are looking at right now
+  const lab = document.elementFromPoint(x, y)?.closest('.lab'); if (lab?.dataset.id) return lab.dataset.id;
+  if (drawer.classList.contains('open')) return fileId;
+  if (chapter === 'intro') return TIMELINE[0];
+  if (chapter === 'timeline') { const cur = S.timeline.p * .9 + .07; let k = 0, bd = 9; NODE_T.forEach((t, i) => { if (Math.abs(t - cur) < bd) { bd = Math.abs(t - cur); k = i; } }); return TIMELINE[k]; }
+  if (chapter === 'nexus') return TIMELINE[4];
+  if (chapter === 'branches') return TOUR[clamp(Math.floor(S.branches.p * TOUR.length), 0, TOUR.length - 1)];
+  return null;
+}
+function accentNow() { return getComputedStyle(document.body).getPropertyValue('--accent').trim() || DOOM.color; }
+const HANDS = {
+  onPinch(x, y) {
+    portalBurst(x, y, accentNow()); flash(.45);
+    const lab = document.elementFromPoint(x, y)?.closest('.lab'); if (lab) { lab.click(); return; } // a star: dive into it
+    if (drawer.classList.contains('open')) closeFile(false);
+    if (!fly(1)) toast('End of the road. Open palm to fly back.');
+  },
+  onWave(x, y) {
+    if (drawer.classList.contains('open')) return;
+    const id = focusTitle(x, y); if (!id) { toast('Point at a star, then wave to open its case file.'); return; }
+    openFile(id, x, y);
+  },
+  onPlay() {
+    const id = fileId && drawer.classList.contains('open') ? fileId : focusTitle(cursorX, cursorY); if (!id) return;
+    const t = byId[id]; flash(.3);
+    const w = window.open(trailerUrl(t), '_blank');
+    toast(!w ? 'Your browser blocked the video tab. Allow pop-ups for this site (icon at the right of the address bar), then show two fingers again.' : 'Playing: ' + t.t);
+  },
+  onBack() { flash(.3); if (drawer.classList.contains('open')) closeFile(false); else fly(-1); },
 };
-const coachEl = $('#coach'); let coachKey = '';
-function coachSync() {
-  if (!hands) return; const k = drawer.classList.contains('open') ? 'file' : chapter; if (k === coachKey) return; coachKey = k;
-  coachEl.innerHTML = ''; const h = document.createElement('p'); h.className = 'coach-h'; h.textContent = k === 'file' ? 'Case file' : (S[k]?.el.dataset.name || ''); coachEl.append(h);
-  COACH[k].forEach(([pose, ico, what, does]) => { const r = document.createElement('div'); r.className = 'coach-r'; r.dataset.pose = pose;
-    r.innerHTML = '<i></i><span><b></b><small></small></span>'; r.querySelector('i').textContent = ico; r.querySelector('b').textContent = what; r.querySelector('small').textContent = does; coachEl.append(r); });
-}
+const COACH = [['pinch', '🤏', 'Pinch', 'fly through the portal'], ['palm', '👋', 'Wave', 'open the case file'], ['vee', '✌️', 'Two fingers', 'play the video'], ['palm', '✋', 'Open palm, hold still', 'go back']];
+const coachEl = $('#coach');
+coachEl.innerHTML = '<p class="coach-h">Hand control</p>' + COACH.map(([p, ico, what, does]) => `<div class="coach-r" data-pose="${p}"><i>${ico}</i><span><b>${what}</b><small>${does}</small></span></div>`).join('');
 function coachPose(pose) { $$('.coach-r', coachEl).forEach((r) => r.classList.toggle('live', r.dataset.pose === pose)); }
-setInterval(coachSync, 300);
 
-const handsBtn = $('#handsBtn'); const cursor = $('#handCursor'); let hands = null; let scrollTarget = null;
+const handsBtn = $('#handsBtn'); const cursor = $('#handCursor'); let hands = null; let cursorX = innerWidth / 2, cursorY = innerHeight / 2;
+function handsOff() { hands.stop(); hands = null; handsBtn.setAttribute('aria-pressed', 'false'); cursor.classList.toggle('on', false); $('#cam').classList.toggle('on', false); coachEl.classList.toggle('on', false); handsBtn.querySelector('.lbl').textContent = 'Hand control'; }
 handsBtn.addEventListener('click', async () => {
-  if (hands) { hands.stop(); hands = null; handsBtn.setAttribute('aria-pressed', 'false'); cursor.classList.remove('on'); $('#cam').classList.remove('on'); coachEl.classList.remove('on'); coachKey = ''; return; }
+  if (hands) { handsOff(); return; }
   handsBtn.querySelector('.lbl').textContent = 'Starting camera…';
   try {
     const mod = await import('./hands.js');
     hands = await mod.startHands({
-      video: $('#video'), canvas: $('#camCanvas'), label: $('#gestureName'),
-      onCursor(x, y, prog, pinching, pose) { coachPose(pose); cursor.classList.add('on'); cursor.style.transform = `translate3d(${x}px,${y}px,0)`; cursor.style.setProperty('--p', prog.toFixed(3)); cursor.classList.toggle('pinch', pinching);
-        $$('.lab.hot').forEach((l) => l.classList.remove('hot')); const el = document.elementFromPoint(x, y); el?.closest('.lab')?.classList.add('hot'); },
-      onPinch(x, y) { enterPortal(x, y); },
-      onGrab(x, y) { const el = document.elementFromPoint(x, y); const target = el?.closest('button, a, .lab, [role=button]'); portalBurst(x, y, '#EFE9DC');
-        if (target === holdBtn) { setHold(true); setTimeout(() => setHold(false), 1800); } else if (target) target.click(); },
-      onPalmScroll(dy) { if (drawer.classList.contains('open')) { $('.drawer-in', drawer).scrollBy({ top: dy * 1.4 }); return; } scrollTarget = (scrollTarget ?? scrollY()) + dy; lenis ? lenis.scrollTo(scrollTarget, { duration: .6 }) : window.scrollTo({ top: scrollTarget }); },
-      onPalmRest() { scrollTarget = null; },
-      onSwipe(dir) {
-        if (drawer.classList.contains('open')) { const i = TITLES.findIndex((t) => t.id === fileId); const n = TITLES[(i + dir + TITLES.length) % TITLES.length]; openFile(n.id, innerWidth * .7, innerHeight * .5); return; }
-        if (chapter === 'timeline') { const cur = S.timeline.p * .9 + .07; let k = NODE_T.findIndex((t) => t > cur + .01); if (k < 0) k = NODE_T.length; const tgt = dir > 0 ? k : k - 2;
-          if (tgt >= 0 && tgt < NODE_T.length) { goTo('timeline', clamp((NODE_T[tgt] - .07) / .9)); return; } }
-        if (chapter === 'branches') { const j = clamp(Math.floor(S.branches.p * TOUR.length) + dir, -1, TOUR.length); if (j >= 0 && j < TOUR.length) { goTo('branches', (j + .55) / TOUR.length); return; } }
-        const i = ORDER.indexOf(chapter); goTo(ORDER[clamp(i + dir, 0, ORDER.length - 1)], ORDER[i + dir] === 'starmap' ? .12 : 0); },
-      onFist() { if (drawer.classList.contains('open')) closeFile(true); else { flash(.4); const i = ORDER.indexOf(chapter); goTo(ORDER[Math.max(0, i - 1)]); } },
-      onThumbsUp() { if (drawer.classList.contains('open')) stampFile(); else if (chapter === 'branches' && uniNow >= 0) { path.add(TOUR[uniNow]); savePath(); toast('Stamped into your watch path: ' + byId[TOUR[uniNow]].t); } else if (chapter === 'exit') $('#copyLink').click(); },
-      onRaise() { if (chapter === 'intro') { flash(.6); goTo('timeline'); } },
-      onBreak() { if ((chapter === 'timeline' && S.timeline.p > .6) || chapter === 'nexus') { flash(.8); goTo('nexus', .35); } },
-      onClap() { incursion(); },
-      onTwist(d) { if (chapter === 'starmap') twist = clamp(twist + d * 1.5, -1.2, 1.2); },
-      onZoom(d) { if (chapter === 'starmap') zoom = clamp(zoom - d * 2.2, .45, 1.6); },
-      onArmsWide(on) { if (chapter === 'convergence') setHold(on); },
+      video: $('#video'), canvas: $('#camCanvas'), label: $('#gestureName'), ...HANDS,
+      onCursor(x, y, prog, pinching) { cursorX = x; cursorY = y; cursor.classList.add('on'); cursor.style.transform = `translate3d(${x}px,${y}px,0)`; cursor.style.setProperty('--p', prog.toFixed(3)); cursor.classList.toggle('pinch', pinching);
+        $$('.lab.hot').forEach((l) => l.classList.toggle('hot', false)); document.elementFromPoint(x, y)?.closest('.lab')?.classList.add('hot'); },
+      onPose: coachPose,
     });
-    handsBtn.setAttribute('aria-pressed', 'true'); handsBtn.querySelector('.lbl').textContent = 'Hands on'; $('#cam').classList.add('on'); coachEl.classList.add('on'); coachSync();
-    toast('Hand control is on. Point to aim, pinch to go through the portal, close your open hand to click, open palm up or down to move through time.');
+    handsBtn.setAttribute('aria-pressed', 'true'); handsBtn.querySelector('.lbl').textContent = 'Hands on'; $('#cam').classList.add('on'); coachEl.classList.add('on');
+    toast('Hand control is on. Pinch to fly through the portal, wave to open the case file, two fingers to play, open palm to go back.');
   } catch (err) {
     hands = null; handsBtn.querySelector('.lbl').textContent = 'Hand control';
     toast('The camera is not available here' + (err && err.name ? ` (${err.name})` : '') + '. Hand control needs camera access on the live site; mouse, touch and keys work everywhere.');
   }
 });
+window.RTD_HANDS = HANDS; // lets the test page and the console drive the four moves
