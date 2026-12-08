@@ -18,12 +18,13 @@ Video stays on your device: frames go to the hand model running in your browser 
 | Gesture | What it does | Where |
 |---|---|---|
 | Point | Aim the cursor | Everywhere |
-| Pinch | Press what you point at: open a star, a portal, a button | Everywhere |
+| Pinch | Go through the portal: dive into the star you point at, or on to the next film, universe or chapter | Everywhere |
+| Close an open hand (grab) | Click what you point at: Watch, Open case file, any button | Everywhere |
 | Open palm, move up or down | Move forward or back through time (scroll) | Everywhere; inside a case file, it scrolls the file |
 | Swipe left or right | Next or previous film on the timeline, universe in the portals, or case file | Timeline, portals, case file, elsewhere: chapter |
 | Raise an open hand | Step onto the timeline | Landing |
 | Pull two fists apart | Break the Sacred Timeline (Nexus event) | End of the timeline, Nexus |
-| Hold a fist | Prune: close the case file, or go back a chapter | Everywhere |
+| Hold a fist (1.6 s) | Prune: close the case file, or go back a chapter | Everywhere |
 | Thumbs up | Stamp a title into your watch path; at the end, copy the path | Case file, portals, exit |
 | Twist your hand | Turn the multiverse | Starmap |
 | Pinch with both hands, spread or squeeze | Zoom the multiverse | Starmap |

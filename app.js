@@ -716,16 +716,26 @@ requestAnimationFrame(frame);
 })();
 
 /* ---------------- hand control ---------------- */
+function enterPortal(x, y) {
+  portalBurst(x, y, getComputedStyle(document.body).getPropertyValue('--accent').trim() || DOOM.color); flash(.5);
+  const lab = document.elementFromPoint(x, y)?.closest('.lab');
+  if (lab) { lab.click(); return; }                                   // a star: dive into its case file
+  if (drawer.classList.contains('open')) { const i = TITLES.findIndex((t) => t.id === fileId); openFile(TITLES[(i + 1) % TITLES.length].id, x, y); return; }
+  if (chapter === 'timeline') { const cur = S.timeline.p * .9 + .07; const k = NODE_T.findIndex((t) => t > cur + .01); if (k >= 0) { goTo('timeline', clamp((NODE_T[k] - .07) / .9)); return; } }
+  if (chapter === 'branches') { const j = Math.floor(S.branches.p * TOUR.length) + 1; if (j < TOUR.length) { goTo('branches', (j + .55) / TOUR.length); return; } }
+  if (chapter === 'nexus') { goTo('branches', .02); return; }
+  const i = ORDER.indexOf(chapter); if (i < ORDER.length - 1) goTo(ORDER[i + 1], ORDER[i + 1] === 'starmap' ? .12 : 0);
+}
 // What your hands can do right now: one panel that follows you through the story.
 const COACH = {
-  intro: [['palm', '✋', 'Raise an open hand', 'step onto the timeline'], ['palm', '↕', 'Open palm up / down', 'move through time'], ['pinch', '🤏', 'Pinch', 'press what you point at']],
-  timeline: [['palm', '⇆', 'Swipe', 'jump film to film'], ['pinch', '🤏', 'Pinch a star', 'open its case file'], ['fist', '✊✊', 'Pull two fists apart', 'break the timeline']],
-  nexus: [['fist', '✊✊', 'Pull two fists apart', 'tear it open'], ['palm', '↕', 'Open palm', 'fall into the portal'], ['fist', '✊', 'Hold a fist', 'go back']],
-  branches: [['palm', '⇆', 'Swipe', 'next universe'], ['thumbs', '👍', 'Thumbs up', 'stamp it to your path'], ['pinch', '🤏', 'Pinch', 'open the case file']],
-  starmap: [['point', '↻', 'Twist your hand', 'turn the multiverse'], ['pinch', '🤏🤏', 'Pinch with both hands', 'spread to zoom'], ['clap', '👏', 'Clap', 'trigger an incursion']],
-  convergence: [['wide', '🙌', 'Both hands wide, hold', 'hold every timeline'], ['clap', '👏', 'Clap', 'incursion'], ['palm', '↕', 'Open palm', 'keep falling']],
-  exit: [['thumbs', '👍', 'Thumbs up', 'copy your watch path'], ['pinch', '🤏', 'Pinch', 'press Watch'], ['fist', '✊', 'Hold a fist', 'go back']],
-  file: [['thumbs', '👍', 'Thumbs up', 'stamp this file'], ['palm', '⇆', 'Swipe', 'next case file'], ['fist', '✊', 'Hold a fist', 'prune it (close)']],
+  intro: [['palm', '✋', 'Raise an open hand', 'step onto the timeline'], ['palm', '↕', 'Open palm up / down', 'move through time'], ['pinch', '🤏', 'Pinch', 'go through the portal'], ['fist', '✊', 'Close your open hand', 'click what you point at']],
+  timeline: [['pinch', '🤏', 'Pinch', 'through the portal to the next film'], ['fist', '✊', 'Close your hand on a star', 'open its case file'], ['fist', '✊✊', 'Pull two fists apart', 'break the timeline']],
+  nexus: [['pinch', '🤏', 'Pinch', 'fall into the portal'], ['fist', '✊✊', 'Pull two fists apart', 'tear it open'], ['palm', '↕', 'Open palm', 'move through time']],
+  branches: [['pinch', '🤏', 'Pinch', 'through to the next universe'], ['fist', '✊', 'Close your hand on a button', 'click it: Watch, case file'], ['thumbs', '👍', 'Thumbs up', 'stamp it to your path']],
+  starmap: [['pinch', '🤏', 'Pinch a star', 'dive into it'], ['point', '↻', 'Twist your hand', 'turn the multiverse'], ['pinch', '🤏🤏', 'Pinch with both hands', 'spread to zoom'], ['clap', '👏', 'Clap', 'trigger an incursion']],
+  convergence: [['wide', '🙌', 'Both hands wide, hold', 'hold every timeline'], ['fist', '✊', 'Close your hand on Hold', 'hold for a moment'], ['pinch', '🤏', 'Pinch', 'on to the exit']],
+  exit: [['fist', '✊', 'Close your hand on Watch', 'open it'], ['thumbs', '👍', 'Thumbs up', 'copy your watch path'], ['palm', '↕', 'Open palm', 'scroll']],
+  file: [['fist', '✊', 'Close your hand on Watch now', 'click it'], ['pinch', '🤏', 'Pinch', 'through to the next file'], ['thumbs', '👍', 'Thumbs up', 'stamp it · hold a fist to close']],
 };
 const coachEl = $('#coach'); let coachKey = '';
 function coachSync() {
@@ -747,7 +757,9 @@ handsBtn.addEventListener('click', async () => {
       video: $('#video'), canvas: $('#camCanvas'), label: $('#gestureName'),
       onCursor(x, y, prog, pinching, pose) { coachPose(pose); cursor.classList.add('on'); cursor.style.transform = `translate3d(${x}px,${y}px,0)`; cursor.style.setProperty('--p', prog.toFixed(3)); cursor.classList.toggle('pinch', pinching);
         $$('.lab.hot').forEach((l) => l.classList.remove('hot')); const el = document.elementFromPoint(x, y); el?.closest('.lab')?.classList.add('hot'); },
-      onPinch(x, y) { const el = document.elementFromPoint(x, y); const target = el?.closest('button, a, .lab'); portalBurst(x, y, DOOM.color); if (target) target.click(); },
+      onPinch(x, y) { enterPortal(x, y); },
+      onGrab(x, y) { const el = document.elementFromPoint(x, y); const target = el?.closest('button, a, .lab, [role=button]'); portalBurst(x, y, '#EFE9DC');
+        if (target === holdBtn) { setHold(true); setTimeout(() => setHold(false), 1800); } else if (target) target.click(); },
       onPalmScroll(dy) { if (drawer.classList.contains('open')) { $('.drawer-in', drawer).scrollBy({ top: dy * 1.4 }); return; } scrollTarget = (scrollTarget ?? scrollY()) + dy; lenis ? lenis.scrollTo(scrollTarget, { duration: .6 }) : window.scrollTo({ top: scrollTarget }); },
       onPalmRest() { scrollTarget = null; },
       onSwipe(dir) {
@@ -766,7 +778,7 @@ handsBtn.addEventListener('click', async () => {
       onArmsWide(on) { if (chapter === 'convergence') setHold(on); },
     });
     handsBtn.setAttribute('aria-pressed', 'true'); handsBtn.querySelector('.lbl').textContent = 'Hands on'; $('#cam').classList.add('on'); coachEl.classList.add('on'); coachSync();
-    toast('Hand control is on. Point to aim, pinch to open, open palm up or down to move through time, fist to go back.');
+    toast('Hand control is on. Point to aim, pinch to go through the portal, close your open hand to click, open palm up or down to move through time.');
   } catch (err) {
     hands = null; handsBtn.querySelector('.lbl').textContent = 'Hand control';
     toast('The camera is not available here' + (err && err.name ? ` (${err.name})` : '') + '. Hand control needs camera access on the live site; mouse, touch and keys work everywhere.');

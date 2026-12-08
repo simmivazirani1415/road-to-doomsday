@@ -1,10 +1,11 @@
 // Hand control: MediaPipe HandLandmarker (Apache-2.0), loaded from jsDelivr on demand.
 // Every gesture maps to something that happens in the multiverse:
 //   point (index finger)   -> aim, like a TVA agent's TemPad
-//   pinch                  -> open a portal into the star you are pointing at
+//   pinch                  -> go through the portal: into the star you point at, or on to the next stop
+//   close an open hand     -> click whatever you are pointing at (grab)
 //   open palm up / down    -> move forward / back through time (scroll)
 //   swipe left / right     -> jump to the next or previous chapter
-//   fist (hold)            -> prune: close the case file or go back a chapter
+//   fist (hold 1.6 s)      -> prune: close the case file or go back a chapter
 //   thumbs up (hold)       -> stamp the case file into your watch path
 //   raise an open hand     -> on the landing page, step onto the timeline
 //   pull two fists apart   -> break the timeline open (Nexus event)
@@ -25,7 +26,8 @@ function pose(lm) {
   const ext = (tip, pip) => d2(lm[tip], lm[0]) > d2(lm[pip], lm[0]) * 1.12;
   const fingers = [ext(8, 6), ext(12, 10), ext(16, 14), ext(20, 18)];
   const n = fingers.filter(Boolean).length;
-  const pinch = d2(lm[4], lm[8]) / palm;
+  const idxOut = d2(lm[8], lm[0]) > palm * 1.0;
+  const pinch = idxOut ? d2(lm[4], lm[8]) / palm : 9;
   const thumbUp = lm[4].y < lm[3].y && lm[3].y < lm[2].y && d2(lm[4], lm[0]) > palm * 1.1 && n === 0;
   let name = 'hand';
   if (pinch < .28) name = 'pinch';
@@ -37,7 +39,7 @@ function pose(lm) {
   const ang = Math.atan2(lm[9].y - lm[0].y, lm[9].x - lm[0].x);
   return { name, pinch, tip: lm[8], c, ang, palm };
 }
-const NAMES = { pinch: 'Pinch: portal', thumbs: 'Thumbs up: stamp', fist: 'Fist: prune', palm: 'Open palm: move through time', point: 'Point: aim', hand: 'Hand found' };
+const NAMES = { pinch: 'Pinch: through the portal', thumbs: 'Thumbs up: stamp', fist: 'Fist: hold to go back', palm: 'Open palm: move through time', point: 'Point: aim', hand: 'Hand found' };
 
 export async function startHands(cb) {
   if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no camera api'), { name: 'NoCamera' });
@@ -54,7 +56,7 @@ export async function startHands(cb) {
   const { video, canvas, label } = cb; video.srcObject = stream; await video.play();
   const g = canvas.getContext('2d');
   let running = true, last = -1, raf;
-  const S = { cx: innerWidth / 2, cy: innerHeight / 2, pinchOn: false, pinchFrames: 0, hold: {}, palmY: null, hist: [], lastSwipe: 0, wasTwo: null, wide: false, fistsGap: null, lastClap: 0, angle: null, raiseY: null, zoomGap: null };
+  const S = { cx: innerWidth / 2, cy: innerHeight / 2, pinchOn: false, pinchFrames: 0, hold: {}, palmY: null, hist: [], lastSwipe: 0, wasTwo: null, wide: false, fistsGap: null, lastClap: 0, angle: null, raiseY: null, zoomGap: null, lastPalm: 0, palmX: 0, palmYc: 0, prevName: '' };
   const now = () => performance.now();
   function held(key, on, ms, fire) { // fire once when a pose is held for ms
     const h = S.hold[key] || (S.hold[key] = { t: 0, done: false });
@@ -96,8 +98,12 @@ export async function startHands(cb) {
     S.cx += (tx - S.cx) * .35; S.cy += (ty - S.cy) * .35;
     // pinch with hysteresis: fire on the closing edge
     const closing = S.pinchOn ? h.pinch < .38 : h.pinch < .26;
-    if (closing && !S.pinchOn) { S.pinchOn = true; cb.onPinch(S.cx, S.cy); }
+    if (closing && !S.pinchOn) { S.pinchOn = true; label.textContent = 'Pinch: through the portal'; cb.onPinch(S.cx, S.cy); }
     if (!closing) S.pinchOn = false;
+    // grab: an open hand closing into a fist clicks where the open hand was pointing
+    if (h.name === 'palm') { S.lastPalm = now(); S.palmX = S.cx; S.palmYc = S.cy; }
+    if (h.name === 'fist' && S.prevName !== 'fist' && now() - S.lastPalm < 650) { S.hold.fist = { t: now(), done: false }; label.textContent = 'Grab: click'; cb.onGrab(S.palmX, S.palmYc); }
+    S.prevName = h.name;
     let prog = 0;
     // palm: scroll by vertical motion, swipe by fast horizontal motion
     S.hist.push({ x: h.c.x, y: h.c.y, t: now() }); while (S.hist.length && now() - S.hist[0].t > 220) S.hist.shift();
@@ -111,7 +117,7 @@ export async function startHands(cb) {
     } else { if (S.palmY != null) cb.onPalmRest(); S.palmY = null; S.raiseY = null; }
     // twist (point or hand): rotate the map
     if (h.name === 'point' || h.name === 'hand') { if (S.angle != null) { let d = h.ang - S.angle; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; if (Math.abs(d) > .01) cb.onTwist(-d); } S.angle = h.ang; } else S.angle = null;
-    prog = Math.max(prog, held('fist', h.name === 'fist', 900, () => cb.onFist()));
+    prog = Math.max(prog, held('fist', h.name === 'fist', 1600, () => cb.onFist()));
     prog = Math.max(prog, held('thumbs', h.name === 'thumbs', 500, () => cb.onThumbsUp()));
     cb.onCursor(S.cx, S.cy, prog, S.pinchOn, h.name);
     if (!label.textContent.startsWith('Swipe') || now() - S.lastSwipe > 700) label.textContent = (prog > 0 && prog < 1 ? Math.round(prog * 100) + '% · ' : '') + (NAMES[h.name] || '') + (hs.length === 2 ? ' · 2 hands' : '');
