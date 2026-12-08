@@ -1,0 +1,2 @@
+MediaPipe Tasks Vision 0.10.18 (Apache-2.0, Google) from npm @mediapipe/tasks-vision.
+hand_landmarker.task: MediaPipe Hand Landmarker model (Apache-2.0).

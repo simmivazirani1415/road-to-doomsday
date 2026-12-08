@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road to Doomsday</title>
+<meta name="description" content="An unofficial fan atlas: ride the Sacred Timeline, watch it break, and fly the Marvel multiverse into Avengers: Doomsday.">
+<link rel="preload" href="./fonts/Archivo-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./fonts/fonts.css">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/","lenis":"./vendor/lenis.mjs"}}</script>
+</head>
+<body class="is-loading">
+<canvas id="gl" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
+<div class="lbx lbx-t" aria-hidden="true"></div><div class="lbx lbx-b" aria-hidden="true"></div>
+<div class="flash" id="flash" aria-hidden="true"></div>
+
+<!-- preloader: a projector warming up -->
+<div class="gate" id="gate">
+  <div class="gate-in">
+    <p class="mono">An unofficial fan atlas · Reel 00</p>
+    <p class="gate-word">Road to <em>Doomsday</em></p>
+    <div class="gate-bar"><i id="gateBar"></i></div>
+    <div class="gate-row"><span class="mono" id="gatePct">000%</span><button class="gate-go" id="gateGo" type="button" disabled>Enter the multiverse</button></div>
+  </div>
+</div>
+
+<!-- the film frame: registration marks and running metadata -->
+<div class="frame" aria-hidden="true">
+  <i class="reg tl"></i><i class="reg tr"></i><i class="reg bl"></i><i class="reg br"></i>
+  <span class="meta bl"><b id="reel">Reel 01</b> / 07 · <span id="chName">Origin</span><span id="thName"></span></span>
+  <span class="meta br" id="tc">TC 00:00:00:00</span>
+</div>
+
+<header class="hd">
+  <a class="brand" href="#intro" data-go="intro" aria-label="Road to Doomsday, back to the start">RTD<em>—</em>26</a>
+  <nav class="hd-right" aria-label="Tools">
+    <button class="tag" id="handsBtn" type="button" aria-pressed="false"><span class="dot"></span><span class="lbl">Hand control</span></button>
+    <button class="tag" id="pathBtn" type="button" data-go="exit">Watch path <b id="pathCount">0</b></button>
+  </nav>
+</header>
+
+<nav class="progress" id="progress" aria-label="Chapters"></nav>
+
+<main>
+  <section class="ch" id="intro" data-ch="intro" data-name="Origin" style="--len:170vh">
+    <div class="pin intro" id="introPin">
+      <div class="dial" id="dial" aria-hidden="true"><svg viewBox="-500 -500 1000 1000"><g class="dial-spin" id="dialSpin"></g><g id="dialFixed"></g></svg></div>
+      <div class="intro-fade">
+      <div class="intro-top reveal">
+        <p class="eyebrow"><span id="countdown">Avengers: Doomsday</span></p>
+        <div class="cd" aria-label="Time left until Avengers: Doomsday">
+          <span class="cd-cell"><b id="cdD">00</b><i>days</i></span><span class="cd-sep">:</span>
+          <span class="cd-cell"><b id="cdH">00</b><i>hrs</i></span><span class="cd-sep">:</span>
+          <span class="cd-cell"><b id="cdM">00</b><i>min</i></span><span class="cd-sep">:</span>
+          <span class="cd-cell"><b id="cdS">00</b><i>sec</i></span>
+        </div>
+      </div>
+      <h1 class="display xl intro-h" id="introH"><span class="ln"><span>Every universe</span></span><span class="ln"><span>is on a <em>collision</em></span></span><span class="ln"><span>course.</span></span></h1>
+      <div class="intro-foot reveal">
+        <p class="lede">Ride the Sacred Timeline from 2008, watch it break, then fly the multiverse and see how every film and series falls into <i>Avengers: Doomsday</i>.</p>
+        <dl class="stats">
+          <div><dt>titles mapped</dt><dd>18</dd></div>
+          <div><dt>universes</dt><dd>6</dd></div>
+          <div><dt>film they fall into</dt><dd>1</dd></div>
+        </dl>
+        <p class="note"><span class="arrow">↳</span> Scroll to begin, or raise a hand</p>
+      </div>
+      <div class="ticker reveal" aria-hidden="true"><div class="ticker-in" id="ticker"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ch" id="timeline" data-ch="timeline" data-name="The Sacred Timeline" style="--len:640vh">
+    <div class="pin">
+      <div class="chapter-head" data-show="0,.065">
+        <p class="num">01</p>
+        <p class="eyebrow">The Sacred Timeline · 2008 → 2019</p>
+        <h2 class="display">It was all supposed to go <em>one way.</em></h2>
+        <p class="lede">Eleven years, one line. Every point is a film; the brighter it burns, the more it matters for Doomsday.</p>
+      </div>
+      <article class="node-card" id="nodeCard" aria-live="polite">
+        <div class="nc-top"><span class="nc-idx" data-f="idx"></span><span class="mono"><span data-f="year"></span> · Earth-616</span></div>
+        <p class="nc-theme" data-f="theme"></p>
+        <h3 data-f="title"></h3>
+        <div class="meter" data-f="meter" aria-label=""></div>
+        <p class="why" data-f="why"></p>
+        <div class="row">
+          <a class="btn-watch sm" data-f="watch" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Watch now</a>
+          <button class="btn-line" type="button" data-f="open">Open case file <span aria-hidden="true">→</span></button>
+        </div>
+      </article>
+      <div class="years" id="years" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section class="ch" id="nexus" data-ch="nexus" data-name="The Nexus event" style="--len:340vh">
+    <div class="pin">
+      <div class="chapter-head" data-show=".06,.78">
+        <p class="num">02</p>
+        <p class="eyebrow alert">Nexus event detected · 2021</p>
+        <h2 class="display glitchable">Then the timeline <em>broke.</em></h2>
+        <p class="lede">A Loki slipped away with the Tesseract. His story splintered the Sacred Timeline into endless branches, and heroes started crossing between universes.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="ch" id="branches" data-ch="branches" data-name="Through the portals" style="--len:720vh">
+    <div class="pin dossier">
+      <ol class="uni-stack" id="uniSteps" aria-label="Portals"></ol>
+      <article class="uni-card" id="uniCard" aria-live="polite">
+        <p class="eyebrow uc-eyebrow"><span data-f="idx"></span> · <span data-f="theme"></span></p>
+        <h2 class="uc-title"><span class="h display" data-f="t1"></span><span class="l" data-f="t2"></span></h2>
+        <i class="uc-rule" aria-hidden="true"></i>
+        <p class="lede" data-f="why"></p>
+        <dl class="uc-credits"><div><dt>Released</dt><dd data-f="year"></dd></div><div><dt>Universe</dt><dd data-f="uni"></dd></div><div><dt>Doomsday relevance</dt><dd data-f="rel"></dd></div></dl>
+        <div class="row">
+          <a class="btn-watch" data-f="watch" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Watch now</a>
+          <button class="btn-line" type="button" data-f="open">Open case file <span aria-hidden="true">→</span></button>
+        </div>
+      </article>
+      <aside class="uni-tabs" id="uniTabs" aria-label="Portal sections">
+        <span class="flag" id="uniFlag"></span>
+        <button type="button" data-tab="story">Story</button>
+        <button type="button" data-tab="cast">Cast</button>
+        <a data-tab="watch" target="_blank" rel="noopener">Watch</a>
+      </aside>
+    </div>
+  </section>
+
+  <section class="ch" id="starmap" data-ch="starmap" data-name="The multiverse" style="--len:420vh">
+    <div class="pin">
+      <div class="chapter-head side" data-show=".04,1">
+        <p class="num">04</p>
+        <p class="eyebrow">The multiverse · Six universes</p>
+        <h2 class="display">One gravity <em>well.</em></h2>
+        <p class="lede">Every star is a film or series. Every line bends toward Doomsday. Open any star to see why it matters and where to watch it.</p>
+        <div class="chips" id="chips" role="group" aria-label="Show universes"></div>
+        <p class="note"><span class="arrow">↳</span> Pinch or click a star · clap for an incursion</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="ch" id="convergence" data-ch="convergence" data-name="Convergence" style="--len:360vh">
+    <div class="pin center conv">
+      <div class="chapter-head mid" data-show=".05,1">
+        <p class="num">05</p>
+        <p class="eyebrow doom">Incursion in progress</p>
+        <h2 class="display" id="convTitle">Every road leads to <em>Doomsday.</em></h2>
+        <p class="lede" id="convLede">Six universes are falling into one. Hold the timelines like Loki did, or let them go.</p>
+        <button class="btn-hold" id="holdBtn" type="button"><span class="ring" aria-hidden="true"></span><span class="t">Hold the <em>timelines</em></span></button>
+        <p class="note">Press and hold · or stretch both arms wide</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="ch exit" id="exit" data-ch="exit" data-name="Your path">
+    <div class="exit-in">
+      <div>
+        <p class="num">06</p>
+        <p class="eyebrow doom">In cinemas December 18, 2026</p>
+        <h2 class="display">Your road to <em>Doomsday.</em></h2>
+        <p class="lede">Everything you stamped on the way, in release order. Short on time? Start with the essentials.</p>
+        <div class="row">
+          <button class="btn-watch sm" type="button" id="essentials">Add the essentials</button>
+          <button class="btn-line" type="button" id="copyLink">Copy link</button>
+          <button class="btn-line" type="button" data-go="intro">Replay from 2008</button>
+        </div>
+      </div>
+      <div class="credits">
+        <p class="mono credits-h">Your watch path</p>
+        <ol class="path" id="pathList"></ol>
+      </div>
+    </div>
+    <footer class="foot">
+      <p>An unofficial fan project, not affiliated with Marvel or Disney. “In Doomsday” marks actors announced for the film. Relevance scores are our own call. Watch links search JustWatch for your region.</p>
+      <p>Built with three.js, Lenis and MediaPipe.</p>
+    </footer>
+  </section>
+</main>
+
+<div class="labels" id="labels"></div>
+
+<aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="dTitle" role="dialog">
+  <div class="drawer-in ticket"><i class="t-band" aria-hidden="true"></i>
+    <div class="t-head">
+      <p class="mono"><i class="swatch" data-f="swatch"></i><span data-f="uni"></span> · <span data-f="year"></span></p>
+      <button class="x" type="button" id="dClose" aria-label="Close case file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <p class="mono t-kicker">Case file · Admit one · <span data-f="theme"></span></p>
+    <h3 class="d-title" id="dTitle" data-f="title"></h3>
+    <div class="d-rel"><span class="mono">Doomsday relevance</span><div class="meter" data-f="meter"></div></div>
+    <p class="d-why" data-f="why"></p>
+    <div class="perf" aria-hidden="true"></div>
+    <a class="btn-watch big" data-f="watch" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg><span><b>Watch now</b><small data-f="where"></small></span><span class="go" aria-hidden="true">→</span></a>
+    <div class="row">
+      <a class="btn-line dark grow" data-f="trailer" target="_blank" rel="noopener">Play trailer</a>
+      <button class="btn-line dark grow" type="button" data-f="add">+ Add to watch path</button>
+    </div>
+    <div class="perf" aria-hidden="true"></div>
+    <p class="mono t-kicker">Starring</p>
+    <ul class="cast" data-f="cast"></ul>
+    <p class="d-note mono">Thumbs up to stamp it · fist to close · Esc</p>
+  </div>
+  <div class="stamp" aria-hidden="true">Approved</div>
+</aside>
+
+<div class="hand-cursor" id="handCursor" aria-hidden="true"><i></i></div>
+<aside class="coach" id="coach" aria-live="polite" aria-label="Gestures you can use here"></aside>
+<div class="cam" id="cam" aria-hidden="true"><video id="video" playsinline muted></video><canvas id="camCanvas"></canvas><span id="gestureName"></span></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
