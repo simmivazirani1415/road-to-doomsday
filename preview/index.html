@@ -10,12 +10,14 @@
 <link rel="preload" href="../fonts/Archivo-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../fonts/fonts.css">
 <link rel="stylesheet" href="./style.css">
-<script type="importmap">{"imports":{"lenis":"../vendor/lenis.mjs"}}</script>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/jsm/","lenis":"../vendor/lenis.mjs"}}</script>
 </head>
 <body class="is-intro">
 <canvas id="fx" aria-hidden="true"></canvas>
-<div class="backdrop" id="backdrop" aria-hidden="true"><div class="clips" id="clips"></div><div class="mark" id="mark"></div></div>
+<div class="backdrop" id="backdrop" aria-hidden="true"><div class="clips" id="clips"></div></div>
 <div class="grain" aria-hidden="true"></div>
+<canvas id="world" aria-hidden="true"></canvas>
+<canvas id="art3d" aria-hidden="true"></canvas>
 <div class="flash" id="flash" aria-hidden="true"></div>
 
 <header class="hd">
@@ -34,6 +36,7 @@
 <div class="guide" id="guide" aria-live="polite">
   <span class="g-stop" id="gStop">Stop 01 / 19</span>
   <span class="g-now" id="gNow"></span>
+  <span class="g-event" id="gEvent"></span>
   <span class="g-next" id="gNext"></span>
 </div>
 
@@ -53,7 +56,7 @@
 
 <!-- the current stop -->
 <article class="stop" id="stop" aria-live="polite">
-  <div class="s-side"><div class="s-sym" id="sSym" aria-hidden="true"><i class="wave"></i></div><p class="s-symname"><small>Legacy symbol</small><span id="sSymName"></span></p></div>
+  <div class="s-side"><div class="s-sym" id="sSym" aria-hidden="true"><i class="wave"></i></div><p class="s-symname"><small>Legacy artifact</small><span id="sSymName"></span></p></div>
   <div class="s-body" id="sBody">
     <p class="s-meta"><span id="sIdx">01</span><span id="sDate"></span><span id="sUni"></span><span id="sPhase"></span></p>
     <h2 class="s-title" id="sTitle"></h2>
@@ -69,9 +72,9 @@
 </article>
 
 <!-- the metro map: every universe is a line; they all end at Doomsday -->
-<nav class="map" id="map" aria-label="Timeline of films and series">
-  <div class="lanes" id="lanes"></div>
-  <div class="track" id="track"><svg class="lines" id="lines" aria-hidden="true"></svg><div class="stations" id="stations"></div></div>
+<nav class="rail" id="map" aria-label="Every stop on the road to Doomsday">
+  <div class="rail-track" id="railTrack"><div class="rail-line"><i id="railFill"></i></div></div>
+  <div class="rail-key" id="railKey" aria-hidden="true"></div>
 </nav>
 
 <!-- the end: your path -->
@@ -90,7 +93,7 @@
 
 <!-- the artifact viewer -->
 <div class="art" id="art" role="dialog" aria-modal="true" aria-labelledby="artName" hidden>
-  <div class="art-stage"><video id="artVideo" muted playsinline loop preload="none"></video><div class="art-sym" id="artSym"></div></div>
+  <div class="art-fallback" id="artSym" aria-hidden="true"></div>
   <div class="art-cap"><p class="kicker" id="artKick"></p><h3 id="artName"></h3><p id="artNote"></p><button class="btn-line" id="artClose" type="button">Close <span aria-hidden="true">· Esc</span></button></div>
 </div>
 
@@ -100,7 +103,7 @@
   <p>Hand control</p>
   <div><i>🤏</i><span><b>Pinch</b> next stop, or the stop you point at</span></div>
   <div><i>✋</i><span><b>Open palm, hold</b> back one stop</span></div>
-  <div><i>👋</i><span><b>Wave</b> see the artifact</span></div>
+  <div><i>👋</i><span><b>Wave</b> inspect the artifact (move your hand to turn it)</span></div>
   <div><i>✌️</i><span><b>Two fingers</b> add to my path</span></div>
 </div>
 <div class="toast" id="toast" role="status"></div>

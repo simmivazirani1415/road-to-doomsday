@@ -1,0 +1,78 @@
+{
+  "xm": {
+    "name": "Cerebro helmet",
+    "caption": "Professor X's helmet for Cerebro, the machine that amplifies his telepathy to find any mutant on Earth; Mystique's sabotage of it leaves him in a coma in X-Men."
+  },
+  "sm": {
+    "name": "The genetically engineered spider",
+    "caption": "A genetically engineered super-spider bites Peter Parker on a school trip to a Columbia University lab, giving him the powers that make him Spider-Man."
+  },
+  "im": {
+    "name": "Mark I arc reactor",
+    "caption": "Built from scrap in an Afghan cave to keep shrapnel out of Tony Stark's heart and power his first suit, it is the spark that starts the whole MCU."
+  },
+  "av": {
+    "name": "The Tesseract",
+    "caption": "The cube that holds the Space Stone; Loki uses it to open a portal for the Chitauri over New York, forcing the Avengers to assemble for the first time."
+  },
+  "asm": {
+    "name": "Mechanical web-shooter",
+    "caption": "Peter Parker engineers his own wrist-mounted shooters around Oscorp biocable, a comics-faithful touch that sets this Spider-Man apart from the organic webs of 2002."
+  },
+  "dofp": {
+    "name": "Future Sentinel",
+    "caption": "Adaptive Sentinels built on Mystique's DNA hunt mutants to near extinction in a dark future, so Wolverine's mind is sent back to 1973 to stop them ever being made."
+  },
+  "cw": {
+    "name": "Captain America's shield",
+    "caption": "After the fight in Siberia, Steve Rogers drops the shield at Tony Stark's feet and walks away, leaving the Avengers broken in two."
+  },
+  "lo": {
+    "name": "Logan's grave marker",
+    "caption": "Laura tips the wooden cross on Logan's grave onto its side to make an X, a last farewell to the final X-Man of his era."
+  },
+  "iw": {
+    "name": "The Infinity Gauntlet",
+    "caption": "With all six Infinity Stones set in his golden gauntlet, Thanos snaps his fingers and wipes out half of all life in the universe."
+  },
+  "eg": {
+    "name": "Nano Gauntlet",
+    "caption": "Tony Stark's nanotech answer to Thanos's glove: he takes all six stones into his own armour for the final snap that ends Thanos, at the cost of his life."
+  },
+  "lk1": {
+    "name": "TVA TemPad",
+    "caption": "The Time Variance Authority's handheld door-opener to anywhere in time; Loki steals one to escape, starting his journey across the Sacred Timeline."
+  },
+  "wi": {
+    "name": "The Watcher's eye",
+    "caption": "Uatu the Watcher observes every reality and swears never to interfere, until an Ultron with all six stones forces him to break that oath."
+  },
+  "nwh": {
+    "name": "Macchina di Kadavus",
+    "caption": "Doctor Strange's relic holds the botched spell that pulled villains in from other universes; Peter takes it so he can try to cure them before sending them home."
+  },
+  "mom": {
+    "name": "The Darkhold",
+    "caption": "The Book of the Damned corrupts Wanda Maximoff into the Scarlet Witch and drives her to hunt America Chavez across the multiverse."
+  },
+  "lk2": {
+    "name": "Yggdrasil of timelines",
+    "caption": "Loki destroys the failing Temporal Loom and takes its place at the End of Time, weaving the dying timelines into a living tree that holds the multiverse together."
+  },
+  "dw": {
+    "name": "Katanas and adamantium claws",
+    "caption": "Deadpool's twin katanas meet Wolverine's claws as the two team up in the Void to save Deadpool's universe from being erased."
+  },
+  "tb": {
+    "name": "Thunderbolts* badge",
+    "caption": "Valentina's disposable black-ops assets band together to stop the Void and end up rebranded as the New Avengers, the secret behind the asterisk."
+  },
+  "ff": {
+    "name": "Fantastic Four emblem",
+    "caption": "Reed, Sue, Johnny and Ben defend their retro-futurist Earth-828 from Galactus, and their story leads straight into Avengers: Doomsday."
+  },
+  "doom": {
+    "name": "Doctor Doom's mask",
+    "caption": "Victor von Doom arrives as the multiverse's greatest threat in Avengers: Doomsday, the film this whole timeline has been building towards."
+  }
+}

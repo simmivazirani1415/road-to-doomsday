@@ -142,7 +142,7 @@ uniform float u_travel;
 uniform vec2  u_cam;
 uniform vec3  u_c1;
 uniform vec3  u_c2;
-uniform float u_mix;
+uniform vec3  u_tint;    // mix(color, color2, mix), smoothed as one colour
 uniform float u_speed;   // smoothed, signed
 uniform float u_warp;    // 0..1 (always 0 with reduced motion)
 uniform float u_doom;
@@ -169,6 +169,7 @@ float front(float x, float lw, float w){ float f = max(x, 0.0); float b = min(x,
 // Doom's lightning: level lines of (angle cells + a smooth warp), so veins never cross and keep their width.
 // They start at the screen edge (e = 0) and reach inward a random fraction of 'reach'.
 float vein(float a, float r, float e, float reach, float K, float seed, float wid){
+  if (e > reach) return 0.0;                      // most of the screen: no taps at all
   float an = a / TAU;
   float wv = (N(vec2(an * 2.0 + seed, r * 0.7 + seed)).r - 0.5) * 2.2     // long sweeps (~130 px)
            + (N(vec2(an + seed * 0.37, r * 1.3 - seed)).b - 0.5) * 0.45       // bends (~40 px)
@@ -214,7 +215,7 @@ void shock(vec4 b, vec2 p, float r, float a, inout vec3 add, inout float disp, i
   ca += fade * 0.004;
 }
 
-void planet(vec2 d, float R, vec3 atm, vec3 L, float seed, float rimK, inout vec3 col){
+void planet(vec2 d, float R, vec3 atm, float lit, float seed, float rimK, inout vec3 col){
   float l = length(d);
   float aa = 1.5 / u_res.y;
   float body = smoothstep(R + aa, R - aa, l);
@@ -227,7 +228,6 @@ void planet(vec2 d, float R, vec3 atm, vec3 L, float seed, float rimK, inout vec
     vec2 su = vec2(atan(n.x, n.z) * 0.3 + seed + u_time * 0.0015, n.y * 0.5 + seed);
     float land = N(su).r * 0.65 + N(su * 2.9).b * 0.35;
     float cont = smoothstep(0.46, 0.6, land);
-    float lit = L.x;                                   // flash light reaching the surface near the contact
     vec3 surf = vec3(0.008, 0.009, 0.012) + vec3(0.016, 0.018, 0.021) * cont;
     surf += atm * lit * (0.05 + 0.12 * cont);
     surf += atm * (exp(-inside / 0.0035) * 0.55 + exp(-inside / 0.03) * 0.12 + exp(-inside / 0.14) * 0.035) * rimK;
@@ -261,7 +261,7 @@ void main(){
   vec3 doomTint = mix(STEEL * 0.85, EMER * 0.8, 0.4);
   vec3 c1 = mix(u_c1, doomTint, dm * 0.8);
   vec3 c2 = mix(u_c2, doomTint, dm * 0.8);
-  vec3 tint = mix(c1, c2, u_mix);
+  vec3 tint = mix(u_tint, doomTint, dm * 0.8);
 
   // ---- deep space
   vec3 col = mix(vec3(0.006, 0.008, 0.011), vec3(0.013, 0.016, 0.022), smoothstep(-0.8, 0.9, p.x * 0.6 + p.y));
@@ -305,8 +305,8 @@ void main(){
   col += st;
 
   // ---- the warp tunnel
-  if (u_warp > 0.001) {
-    float z = 0.15 / max(r, 0.02);
+  if (u_warp > 0.001 && r > 0.04) {
+    float z = 0.15 / r;
     float an = a / TAU;
     float spin = sign(u_speed) * z * 0.035;
     vec4 t1 = N(vec2(an * 3.0 + spin, z * 0.05 + u_travel * 0.25));
@@ -316,8 +316,8 @@ void main(){
     float rad = smoothstep(0.06, 0.55, r) * (1.0 - 0.6 * tm);
     vec3 wc = mix(c1, c2, smoothstep(0.3, 0.7, t2.r));
     col += wc * wall * rad * u_warp * u_warp * 0.30;
-    col += mix(c1, c2, 0.5) * exp(-r * 6.0) * u_warp * 0.06;   // glow at the vanishing point
   }
+  col += mix(c1, c2, 0.5) * exp(-r * 6.0) * u_warp * 0.06;     // glow at the vanishing point
 
   col += badd;
 
@@ -337,7 +337,7 @@ void main(){
     float PR = 1.05;
     vec3 before = col;
     float rimL = 0.3 + 0.7 * exp(-abs(fp.x) * 2.6);
-    vec3 lit = vec3(exp(-fr * 4.5), 0.0, 0.0);
+    float lit = exp(-fr * 4.5);                      // the flash lighting the surfaces near the contact
     planet(fp - vec2(0.0, -PR - gap * 0.5), PR, STEEL * 0.9 + vec3(0.0, 0.05, 0.1), lit, 0.13, rimL, col);
     planet(fp - vec2(0.0,  PR + gap * 0.5), PR, EMER * 0.85, lit, 0.71, rimL, col);
     col = mix(before, col, smoothstep(0.0, 0.35, fin) * (1.0 - 0.35 * tm));
@@ -348,14 +348,15 @@ void main(){
     // the ring
     float RR = 0.34;
     float dr = fr - RR;
-    float fa = atan(fp.y, fp.x) / TAU;
-    float ring = exp(-dr * dr / 0.0000045) * 0.85 + exp(-abs(dr) / 0.03) * 0.16;
-    float rmod = 0.7 + 0.6 * N(vec2(fa * 4.0 + u_time * 0.008, u_time * 0.02)).b;
-    float dr3 = fr - RR * 0.93;
-    float inner = exp(-dr3 * dr3 / 0.0000012) * 0.18;
-    col += (EMER * (ring * rmod + inner) + vec3(0.85, 1.0, 0.9) * exp(-dr * dr / 0.0000008) * 0.35) * smoothstep(0.15, 0.85, fin) * (1.0 - 0.45 * tm);
+    if (abs(dr) < 0.22) {
+      float fa = atan(fp.y, fp.x) / TAU;
+      float ring = exp(-dr * dr / 0.0000045) * 0.85 + exp(-abs(dr) / 0.03) * 0.16;
+      float rmod = 0.7 + 0.6 * N(vec2(fa * 4.0 + u_time * 0.008, u_time * 0.02)).b;
+      float dr3 = fr - RR * 0.93;
+      float inner = exp(-dr3 * dr3 / 0.0000012) * 0.18;
+      col += (EMER * (ring * rmod + inner) + vec3(0.85, 1.0, 0.9) * exp(-dr * dr / 0.0000008) * 0.35) * smoothstep(0.15, 0.85, fin) * (1.0 - 0.45 * tm);
+    }
   }
-
 
   // ---- the takeover: veins over everything, a slow emerald pulse at the edges
   if (dm > 0.004) {
@@ -479,6 +480,7 @@ function parseColor(c, out) {
   return out;
 }
 
+const EMPTY = Object.freeze({});
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const num = (x, d) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
 
@@ -501,11 +503,12 @@ export function createFX(canvas, { reducedMotion = false } = {}) {
   /* ---- state (all preallocated) ---- */
   let W = 1, H = 1, pxRatio = 1, quality = 1;
   let time = 0, travel = 0, nebT = 0;
-  let spd = 0, doomS = 0, actS = 1, fS = 0, mixS = 0, pulseT = 0;
+  let spd = 0, doomS = 0, actS = 1, fS = 0, pulseT = 0;
   let camX = 0, camY = 0;
   const c1 = new Float32Array([0.55, 0.62, 0.72]);
   const c2 = new Float32Array([0.55, 0.62, 0.72]);
-  const tmpC = new Float32Array(3);
+  const tint = new Float32Array([0.55, 0.62, 0.72]);
+  const tmpC = new Float32Array(3), tmpD = new Float32Array(3);
   const bursts = new Float32Array(8);          // 2 slots: r, g, b, start time
   bursts[3] = bursts[7] = -1e9;
   let burstSlot = 0;
@@ -552,7 +555,7 @@ export function createFX(canvas, { reducedMotion = false } = {}) {
     starU = uniforms(starProg, ['u_res', 'u_px', 'u_travel', 'u_vel', 'u_streak', 'u_time', 'u_warp', 'u_twinkle',
       'u_bright', 'u_cam', 'u_c1', 'u_c2']);
     compU = uniforms(compProg, ['u_stars', 'u_noise', 'u_res', 'u_px', 'u_time', 'u_travel', 'u_cam', 'u_c1', 'u_c2',
-      'u_mix', 'u_speed', 'u_warp', 'u_doom', 'u_fin', 'u_pulse', 'u_act', 'u_rm', 'u_b0', 'u_b1', 'u_gl', 'u_shake']);
+      'u_tint', 'u_speed', 'u_warp', 'u_doom', 'u_fin', 'u_pulse', 'u_act', 'u_rm', 'u_b0', 'u_b1', 'u_gl', 'u_shake']);
 
     const s = makeStars(STAR_COUNT);
     starBuf = gl.createBuffer();
@@ -621,7 +624,8 @@ export function createFX(canvas, { reducedMotion = false } = {}) {
   }
   resize();
 
-  // Halve nothing on a good machine; step the internal resolution down if frames keep arriving late.
+  // Safety net for weak GPUs: if most frames over ~2.5 s arrive late (>24 ms), render 15% fewer pixels per axis
+  // (at most twice, down to 0.7x). Never steps back up, so it cannot oscillate.
   function watchPerformance() {
     const now = performance.now();
     if (lastNow && !document.hidden) {
@@ -642,7 +646,7 @@ export function createFX(canvas, { reducedMotion = false } = {}) {
     time += dt;
     watchPerformance();
 
-    const st = s || {};
+    const st = s || EMPTY;
     const tSpeed = Math.max(-1.5, Math.min(1.5, num(st.speed, 0)));
     const tDoom = clamp01(num(st.doom, 0));
     const tAct = st.active === false ? 0 : 1;
@@ -651,10 +655,17 @@ export function createFX(canvas, { reducedMotion = false } = {}) {
     doomS += (tDoom - doomS) * kD;
     actS += (tAct - actS) * kA;
     fS += (num(st.f, fS) - fS) * kC;
-    if (st.color) { parseColor(st.color, tmpC); for (let i = 0; i < 3; i++) c1[i] += (tmpC[i] - c1[i]) * kC; }
-    if (st.color2) { parseColor(st.color2, tmpC); for (let i = 0; i < 3; i++) c2[i] += (tmpC[i] - c2[i]) * kC; }
-    else if (st.color) { for (let i = 0; i < 3; i++) c2[i] += (tmpC[i] - c2[i]) * kC; }
-    mixS += (clamp01(num(st.mix, 0)) - mixS) * kC;
+    // smooth the blended tint itself, so swapping (color, color2, mix) on arrival never wobbles the hue
+    if (st.color) {
+      parseColor(st.color, tmpC);
+      if (st.color2) parseColor(st.color2, tmpD); else { tmpD[0] = tmpC[0]; tmpD[1] = tmpC[1]; tmpD[2] = tmpC[2]; }
+      const m = clamp01(num(st.mix, 0));
+      for (let i = 0; i < 3; i++) {
+        c1[i] += (tmpC[i] - c1[i]) * kC;
+        c2[i] += (tmpD[i] - c2[i]) * kC;
+        tint[i] += (tmpC[i] + (tmpD[i] - tmpC[i]) * m - tint[i]) * kC;
+      }
+    }
 
     const aSpd = Math.abs(spd);
     const warp = RM ? 0 : Math.min(1, aSpd * 1.15);
@@ -664,7 +675,7 @@ export function createFX(canvas, { reducedMotion = false } = {}) {
     nebT += dt;
     pulseT += dt * (RM ? 0.45 : 1.25);
     const pulse = Math.pow(0.5 + 0.5 * Math.sin(pulseT), 2);
-    const fin = clamp01((doomS - 0.85) / 0.15);           // the Incursion only arrives at the very end
+    const fin = clamp01((doomS - 0.92) / 0.08);           // the Incursion: only on the last leg (app doom ~0.91 at stop 17)
     const finE = fin * fin * (3 - 2 * fin);
 
     // parallax: the camera drifts slightly across the journey (and very slowly on its own)
@@ -742,7 +753,7 @@ export function createFX(canvas, { reducedMotion = false } = {}) {
     gl.uniform2f(compU.u_cam, camX, camY);
     gl.uniform3f(compU.u_c1, c1[0], c1[1], c1[2]);
     gl.uniform3f(compU.u_c2, c2[0], c2[1], c2[2]);
-    gl.uniform1f(compU.u_mix, mixS);
+    gl.uniform3f(compU.u_tint, tint[0], tint[1], tint[2]);
     gl.uniform1f(compU.u_speed, spd);
     gl.uniform1f(compU.u_warp, warp);
     gl.uniform1f(compU.u_doom, doomS);
@@ -802,9 +813,9 @@ function createFX2D(canvas, RM) {
   const sx = new Float32Array(STARS), sy = new Float32Array(STARS), sz = new Float32Array(STARS), sb = new Float32Array(STARS);
   const se = new Uint8Array(STARS);
   for (let i = 0; i < STARS; i++) { sx[i] = rnd() * 2 - 1; sy[i] = rnd() * 2 - 1; sz[i] = rnd(); sb[i] = rnd(); se[i] = rnd() < 0.07 ? 1 : 0; }
-  const tint = new Float32Array([0.55, 0.62, 0.72]), tmp = new Float32Array(3), bc = new Float32Array(3);
+  const tint = new Float32Array([0.55, 0.62, 0.72]), tmp = new Float32Array(3), tmpD = new Float32Array(3), bc = new Float32Array(3);
   let W = 1, H = 1, dpr = 1, time = 0, travel = 0, spd = 0, doomS = 0, bT = -1e9, gT = -1e9, gD = 0, destroyed = false;
-  let haze = null, hazeKey = '';
+  let haze = null, hazeKey = -1, shade = null, doomGlow = null, burstStyle = '';
 
   function resize() {
     if (destroyed) return;
@@ -812,7 +823,15 @@ function createFX2D(canvas, RM) {
     const cw = canvas.clientWidth || window.innerWidth || 1, ch = canvas.clientHeight || window.innerHeight || 1;
     W = canvas.width = Math.max(1, Math.round(cw * dpr));
     H = canvas.height = Math.max(1, Math.round(ch * dpr));
-    hazeKey = '';
+    hazeKey = -1;
+    // the reading zone (centre-left) stays dark
+    shade = ctx.createLinearGradient(0, 0, W * 0.62, 0);
+    shade.addColorStop(0, 'rgba(0,0,0,0.5)');
+    shade.addColorStop(1, 'rgba(0,0,0,0)');
+    // Doom's emerald creeping in from the edges (drawn with globalAlpha = doom)
+    doomGlow = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) * 0.55);
+    doomGlow.addColorStop(0, 'rgba(61,255,138,0)');
+    doomGlow.addColorStop(1, 'rgba(61,255,138,0.3)');
   }
   const rgb = (r, g, b, a) => `rgba(${(r * 255) | 0},${(g * 255) | 0},${(b * 255) | 0},${a})`;
 
@@ -820,24 +839,27 @@ function createFX2D(canvas, RM) {
     if (destroyed) return;
     dt = Math.max(0, Math.min(0.1, num(dt, 1 / 60)));
     time += dt;
-    const st = s || {};
+    const st = s || EMPTY;
     const k = 1 - Math.exp(-dt * 4);
     spd += (num(st.speed, 0) - spd) * (1 - Math.exp(-dt * 7));
     doomS += (clamp01(num(st.doom, 0)) - doomS) * (1 - Math.exp(-dt * 2.2));
     if (st.color) {
       parseColor(st.color, tmp);
-      if (st.color2) { const m = clamp01(num(st.mix, 0)); const a = tmp[0], b = tmp[1], c = tmp[2]; parseColor(st.color2, tmp); tmp[0] = a + (tmp[0] - a) * m; tmp[1] = b + (tmp[1] - b) * m; tmp[2] = c + (tmp[2] - c) * m; }
-      for (let i = 0; i < 3; i++) tint[i] += (tmp[i] - tint[i]) * k;
+      if (st.color2) parseColor(st.color2, tmpD); else { tmpD[0] = tmp[0]; tmpD[1] = tmp[1]; tmpD[2] = tmp[2]; }
+      const m = clamp01(num(st.mix, 0));
+      for (let i = 0; i < 3; i++) tint[i] += (tmp[i] + (tmpD[i] - tmp[i]) * m - tint[i]) * k;
     }
     travel += (RM ? 0.004 : 0.011 + spd * 1.5) * dt;
-    const key = ((tint[0] * 20) | 0) + ',' + ((tint[1] * 20) | 0) + ',' + ((tint[2] * 20) | 0) + ',' + ((doomS * 20) | 0) + ',' + W + 'x' + H;
+    // the haze gradient is rebuilt only when its colour moves noticeably
+    const key = ((tint[0] * 24) | 0) * 1e6 + ((tint[1] * 24) | 0) * 1e4 + ((tint[2] * 24) | 0) * 100 + ((doomS * 24) | 0);
     if (key !== hazeKey) {
       hazeKey = key;
+      const d = doomS * 0.8;
       haze = ctx.createRadialGradient(W * 0.78, H * 0.35, 0, W * 0.78, H * 0.35, Math.max(W, H) * 0.75);
-      const d = doomS;
-      haze.addColorStop(0, rgb(tint[0] * (1 - d) + 0.24 * d, tint[1] * (1 - d) + d, tint[2] * (1 - d) + 0.54 * d, 0.09));
+      haze.addColorStop(0, rgb(tint[0] * (1 - d) + 0.42 * d, tint[1] * (1 - d) + 0.62 * d, tint[2] * (1 - d) + 0.55 * d, 0.1));
       haze.addColorStop(1, 'rgba(0,0,0,0)');
     }
+    ctx.globalAlpha = 1;
     ctx.fillStyle = '#05070a';
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = haze;
@@ -845,46 +867,52 @@ function createFX2D(canvas, RM) {
     const warp = RM ? 0 : Math.min(1, Math.abs(spd) * 1.15);
     const cx = W / 2, cy = H / 2, sc = H * 0.6;
     ctx.lineCap = 'round';
-    for (let i = 0; i < STARS; i++) {
-      const d = 0.035 + 0.965 * (((sz[i] - travel) % 1) + 1) % 1;
-      const x = sx[i] * (W / H * 0.5 + 0.06) / 0.6, y = sy[i] * 0.56 / 0.6;
-      const px = cx + x * sc / d, py = cy + y * sc / d;
-      if (px < -50 || px > W + 50 || py < -50 || py > H + 50) continue;
-      const a = Math.min(1, (0.2 + 0.8 * sb[i] * sb[i]) * Math.min(1.5, 0.22 / d)) * Math.min(1, (1 - d) * 5);
-      ctx.strokeStyle = se[i] ? `rgba(80,255,150,${a})` : `rgba(220,228,240,${a})`;
-      ctx.lineWidth = Math.max(1, dpr * (0.6 + sb[i]) * Math.min(2, 0.3 / d));
-      const dt2 = Math.min(1, d + spd * 0.15 * warp);
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.lineTo(cx + x * sc / dt2 + 0.01, cy + y * sc / dt2);
-      ctx.stroke();
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass ? '#50ff96' : '#dce4f0';
+      for (let i = 0; i < STARS; i++) {
+        if (se[i] !== pass) continue;
+        const d = 0.035 + 0.965 * ((((sz[i] - travel) % 1) + 1) % 1);
+        const x = sx[i] * (W / H * 0.5 + 0.06) / 0.6, y = sy[i] * 0.56 / 0.6;
+        const px = cx + x * sc / d, py = cy + y * sc / d;
+        if (px < -50 || px > W + 50 || py < -50 || py > H + 50) continue;
+        ctx.globalAlpha = Math.min(1, (0.2 + 0.8 * sb[i] * sb[i]) * Math.min(1.5, 0.22 / d)) * Math.min(1, (1 - d) * 5);
+        ctx.lineWidth = Math.max(1, dpr * (0.6 + sb[i]) * Math.min(2, 0.3 / d));
+        const dt2 = Math.max(0.035, Math.min(1, d + spd * 0.15 * warp));
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(cx + x * sc / dt2 + 0.01, cy + y * sc / dt2);
+        ctx.stroke();
+      }
     }
+    ctx.globalAlpha = 1;
     const bAge = (time - bT) / BURST_LIFE;
     if (bAge >= 0 && bAge < 1) {
       const kk = 1 - bAge;
-      if (RM) { ctx.fillStyle = rgb(bc[0], bc[1], bc[2], 0.12 * kk * kk); ctx.fillRect(0, 0, W, H); }
+      if (RM) { ctx.globalAlpha = 0.12 * kk * kk; ctx.fillStyle = burstStyle; ctx.fillRect(0, 0, W, H); }
       else {
-        ctx.strokeStyle = rgb(bc[0], bc[1], bc[2], 0.7 * kk);
-        ctx.lineWidth = (2 + 30 * bAge) * dpr;
-        ctx.beginPath(); ctx.arc(cx, cy, (1 - kk * kk * kk) * H * 1.3, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 0.7 * kk;
+        ctx.strokeStyle = burstStyle;
+        ctx.lineWidth = (2 + 24 * bAge) * dpr;
+        ctx.beginPath(); ctx.arc(cx, cy, (1 - Math.pow(kk, 1.8)) * H * 1.2, 0, Math.PI * 2); ctx.stroke();
       }
+      ctx.globalAlpha = 1;
     }
     if (doomS > 0.01) {
-      ctx.strokeStyle = `rgba(61,255,138,${0.25 * doomS})`;
-      ctx.lineWidth = H * 0.04 * doomS;
-      ctx.strokeRect(0, 0, W, H);
+      ctx.globalAlpha = doomS * (0.75 + 0.25 * Math.sin(time * (RM ? 0.45 : 1.25)));
+      ctx.fillStyle = doomGlow;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
     }
     const gA = (time - gT) / gD;
-    if (gA >= 0 && gA < 1) { ctx.fillStyle = `rgba(61,255,138,${0.08 * (1 - gA)})`; ctx.fillRect(0, 0, W, H); }
-    // keep the reading zone dark
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(0, 0, W * 0.5, H);
+    if (gA >= 0 && gA < 1) { ctx.globalAlpha = 0.08 * (1 - gA); ctx.fillStyle = '#3dff8a'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, W, H);
   }
 
   resize();
   return {
     frame,
-    burst(hex) { parseColor(hex, bc); bT = time; },
+    burst(hex) { parseColor(hex, bc); burstStyle = rgb(bc[0], bc[1], bc[2], 1); bT = time; },
     glitch(ms) { gT = time; gD = Math.max(0.05, num(ms, 450) / 1000); },
     resize,
     destroy() { destroyed = true; },
