@@ -7,9 +7,11 @@
 <meta name="robots" content="noindex">
 <title>Road to Doomsday · every film that leads to Avengers: Doomsday</title>
 <meta name="description" content="An unofficial fan guide: follow the line through the 18 films and series that lead into Avengers: Doomsday, in release or story order, and see why each one matters.">
-<link rel="preload" href="../fonts/Archivo-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="preload" href="./type/barlow-condensed-900.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./type/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./type/type.css">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./logos.css">
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/jsm/","lenis":"../vendor/lenis.mjs"}}</script>
 </head>
 <body class="is-intro">
@@ -21,14 +23,17 @@
 <div class="flash" id="flash" aria-hidden="true"></div>
 
 <header class="hd">
-  <a class="brand" href="#" id="brand" aria-label="Road to Doomsday, back to the start"><span>Road to</span> <em>Doomsday</em></a>
+  <div class="hd-left">
+    <a class="em-pill" href="https://app.emergent.sh/?utm_source=viral_build&amp;utm_medium=organic_viral_build" target="_blank" rel="noopener" aria-label="Made with Emergent (opens in a new tab)"><i aria-hidden="true"></i><span><small>Made with </small><b>Emergent</b></span></a>
+    <a class="brand" href="#" id="brand" aria-label="Road to Doomsday, back to the start"><span>Road to</span> <em>Doomsday</em></a>
+  </div>
   <div class="order" role="radiogroup" aria-label="Order">
-    <button type="button" role="radio" aria-checked="true" data-order="release">Release order</button>
-    <button type="button" role="radio" aria-checked="false" data-order="story">Story order</button>
+    <button type="button" role="radio" aria-checked="true" data-order="release">Release<span class="o-x"> order</span></button>
+    <button type="button" role="radio" aria-checked="false" data-order="story">Story<span class="o-x"> order</span></button>
   </div>
   <nav class="hd-right" aria-label="Tools">
     <button class="hc-pill" id="handsBtn" type="button" aria-pressed="false"><span class="hc-ico" aria-hidden="true">✋</span><span class="lbl">Hand control</span><em class="hc-new" aria-hidden="true">New</em></button>
-    <button class="tag" id="pathBtn" type="button">My path <b id="pathCount">0</b></button>
+    <button class="tag" id="pathBtn" type="button"><span class="lbl">My path</span> <b id="pathCount">0</b></button>
   </nav>
 </header>
 
@@ -42,12 +47,12 @@
 
 <!-- intro: what this is, in one screen -->
 <section class="intro" id="intro">
-  <p class="kicker">An unofficial fan guide · In cinemas December 18, 2026</p>
+  <p class="kicker">Unofficial fan guide</p>
   <h1 class="title"><span>Every road leads to</span> <em>Doomsday.</em></h1>
-  <p class="intro-lede"><b>18 films and series</b> lead into <i>Avengers: Doomsday</i>. Follow the line from 2000 to 2026: each stop shows its legacy symbol, what happens, and why it matters for Doomsday.</p>
+  <p class="intro-lede"><b>18 films and series</b> lead into <i>Avengers: Doomsday</i>. Follow the line and see why each one matters.</p>
   <div class="intro-grid">
     <div class="cd-lock">
-      <p class="cd-cap"><b>12.18.26</b> is Doomsday</p>
+      <p class="cd-cap"><span><b>12.18.26</b> is Doomsday</span></p>
       <div class="cd" id="cd" aria-label="Time left until Avengers: Doomsday">
         <span><b id="cdD">00</b><i>days</i></span><span><b id="cdH">00</b><i>hrs</i></span><span><b id="cdM">00</b><i>min</i></span><span><b id="cdS">00</b><i>sec</i></span>
         <strong class="cd-word" aria-hidden="true">Doomsday</strong>
@@ -55,9 +60,8 @@
     </div>
     <button class="btn-steel btn-go" id="startBtn" type="button">Start the journey <span aria-hidden="true">→</span></button>
   </div>
-  <p class="billing"><span>19 stops</span><span>Release or story order</span><span>What to watch and why</span><span>In cinemas 12.18.26</span></p>
+  <p class="billing"><span>19 stops</span><span>Release or story order</span><span>What to watch and why</span></p>
   <div class="intro-foot">
-    <p class="how"><span>Scroll, swipe or use ← → to travel</span><span>Click any stop to jump</span></p>
     <button class="hc-card" id="hcCard" type="button">
       <span class="hc-card-ico" aria-hidden="true"><i>👋</i><s></s></span>
       <span class="hc-card-txt"><small><em>New</em> Hand control</small><b>Control the timeline without touching a thing.</b><span>Swipe the air to travel. Runs in your browser; video never leaves your device.</span></span>
@@ -86,6 +90,9 @@
     </div>
   </div>
 </article>
+
+<!-- desktop: the 3D artifact's caption rides under it; click to inspect -->
+<button class="hero-cap off" id="heroCap" type="button"><small>Legacy artifact</small><b id="heroName"></b><em>Inspect</em></button>
 
 <!-- the metro map: every universe is a line; they all end at Doomsday -->
 <nav class="rail" id="map" aria-label="Every stop on the road to Doomsday">

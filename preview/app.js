@@ -28,6 +28,7 @@ const make = (fn) => { try { return fn(); } catch (e) { console.warn('layer fail
 const fx = fxM && make(() => fxM.createFX($('#fx'), { reducedMotion: REDUCED }));
 const world = worldM && make(() => worldM.createWorld($('#world'), { TITLES, UNIVERSES, DOOM, byId, uniById, reducedMotion: REDUCED }));
 const stage = artM && make(() => artM.createArtifactStage($('#art3d'), { reducedMotion: REDUCED }));
+if (stage) document.body.classList.add('has-stage'); // the 3D artifact is the stop's artifact: no second copy beside the text
 document.body.classList.toggle('has-world', !!world);
 document.body.classList.toggle('has-stage', !!stage);
 
@@ -92,7 +93,18 @@ function toIntro() { goK = -1; snapping = true; closeArt(); lenis.scrollTo(0, { 
 const body = document.body, stopEl = $('#stop'), sBody = $('#sBody');
 const S = { sym: $('#sSym'), idx: $('#sIdx'), date: $('#sDate'), uni: $('#sUni'), phase: $('#sPhase'), title: $('#sTitle'), symName: $('#sSymName'), happens: $('#sHappens'), why: $('#sWhy'), cast: $('#sCast'), watch: $('#watchBtn'), add: $('#addBtn') };
 const G = { stop: $('#gStop'), now: $('#gNow'), next: $('#gNext'), ev: $('#gEvent') };
-let curId = order[0];
+let curId = order[0], LOGOS = {};
+fetch('./media/logos/manifest.json').then((r) => (r.ok ? r.json() : {})).then((m) => { LOGOS = m || {}; renderStop(curId); finLogo(); }).catch(() => {});
+function finLogo() {
+  const L = LOGOS.doom; if (!L || $('#finale .fin-logo')) return;
+  $('#finale > .kicker').insertAdjacentHTML('beforebegin', `<img class="fin-logo" src="./media/logos/${L.file}" alt="Avengers: Doomsday" width="${L.w}" height="${L.h}" decoding="async">`);
+}
+function titleHTML(id) {
+  const t = byId[id], L = LOGOS[id];
+  if (!L) return `<span class="s-tt">${t.t}</span>`;
+  const ar = L.w / L.h; // size by area, not height: very wide marks (Thunderbolts*, Spider-Man) would otherwise read as slivers
+  return `<img class="s-logo${L.tone ? ' ' + L.tone : ''}" src="./media/logos/${L.file}" alt="${t.t}" width="${L.w}" height="${L.h}" decoding="async" style="--ar:${ar.toFixed(3)};--sq:${Math.sqrt(ar).toFixed(3)}"><span class="s-tt">${t.t}</span>`;
+}
 function renderStop(id) {
   const t = byId[id], k = order.indexOf(id), u = uniById[t.u];
   curId = id; body.style.setProperty('--c', colorOf(id));
@@ -101,18 +113,19 @@ function renderStop(id) {
   S.date.textContent = fmtDate(t.released);
   S.uni.textContent = u ? u.name : '';
   S.phase.textContent = [t.phase, t.kind === 'series' ? 'Series' : null, orderName === 'story' ? t.storyWhen : null].filter(Boolean).join(' · ');
-  scramble(S.title, t.t);
-  S.symName.textContent = artName(id); $('#slotName').textContent = artName(id) || t.t;
+  S.title.innerHTML = titleHTML(id); S.title.classList.toggle('has-logo', !!LOGOS[id]);
+  if (LOGOS[id]) S.title.style.setProperty('--logo', `url(./media/logos/${LOGOS[id].file})`);
+  S.symName.textContent = artName(id); $('#slotName').textContent = artName(id) || t.t; $('#heroName').textContent = artName(id) || t.t;
   S.happens.textContent = t.happens;
   S.why.textContent = t.why;
-  const cast = (t.cast || []).slice().sort((a, b) => (b[2] ? 1 : 0) - (a[2] ? 1 : 0)).slice(0, 4);
-  S.cast.innerHTML = cast.map(([role, actor, d, as]) => `<span class="${d ? 'd' : ''}" title="${d ? 'Returns in Avengers: Doomsday' + (as ? ' as ' + as : '') : ''}">${actor}<i>${role}</i>${d && as && as !== role && as.length <= 18 ? `<b>→ ${as}</b>` : ''}</span>`).join('') + (cast.some((c) => c[2]) ? '<em>Back in Doomsday</em>' : '');
+  const back = (t.cast || []).filter((c) => c[2]).slice(0, 4);
+  S.cast.innerHTML = back.length ? '<em>Back in Doomsday</em>' + back.map(([role, actor, , as]) => `<span>${actor} <i>${as && as.length <= 18 ? as : role}</i></span>`).join('') : '';
   S.watch.href = watchUrl(t); S.watch.hidden = id === 'doom';
   syncAdd();
   fit();
   stopEl.classList.remove('swap'); void stopEl.offsetWidth; stopEl.classList.add('swap');
   G.stop.textContent = `Stop ${String(k + 1).padStart(2, '0')} / ${N}`;
-  G.now.innerHTML = `<b>${t.t}</b> · ${t.y} · ${orderName === 'release' ? 'Release order' : 'Story order: ' + (t.storyWhen || '')}`;
+  G.now.innerHTML = `<b>${t.t}</b>${orderName === 'story' && t.storyWhen ? ' · set ' + t.storyWhen : ''}`;
   const nx = order[k + 1];
   G.next.innerHTML = nx ? `Next → <b>${SHORT[nx] || byId[nx].t}</b> (${byId[nx].y})` : 'Every line ends here';
   $$('#railKey span').forEach((l) => l.classList.toggle('on', l.dataset.u === t.u));
@@ -121,7 +134,7 @@ function fit() { // shrink the stop's type a little when its text would not fit 
   let s = 1; stopEl.style.setProperty('--fit', 1);
   // phones: the text column is stretched, so measure where its last row ends (offsets ignore the swap animation)
   const over = VW < 860 ? () => { const l = sBody.lastElementChild; return sBody.offsetTop + l.offsetTop + l.offsetHeight > stopEl.clientHeight - 4; } : () => sBody.offsetHeight > stopEl.clientHeight - 4;
-  for (let i = 0; i < 6 && over(); i++) { s -= .055; stopEl.style.setProperty('--fit', s.toFixed(3)); }
+  for (let i = 0; i < 9 && over(); i++) { s -= .05; stopEl.style.setProperty('--fit', s.toFixed(3)); }
 }
 const GLYPHS = 'ΔΣΨΩ#%&/\\<>[]{}=+*01ABDEFGHKMNRSTVXZ';
 function scramble(el, text) { // the title decodes in like a Doombot readout
@@ -233,6 +246,7 @@ function openArt(id = curId) {
 function closeArt() { if (art.hidden) return; art.hidden = true; artWant = 0; body.classList.remove('art-open'); lenis.start(); }
 $('#artBtn').addEventListener('click', () => openArt());
 $('#slotHit').addEventListener('click', () => openArt());
+const heroCap = $('#heroCap'); heroCap.addEventListener('click', () => openArt());
 $('#artClose').addEventListener('click', closeArt);
 art.addEventListener('click', (e) => { if (e.target === art) closeArt(); });
 
@@ -485,6 +499,7 @@ function frame(now) {
   stage?.frame(dt, { a: order[lo], b: order[Math.min(N - 1, lo + 1)], mix: frac, dir: vel < -.02 ? -1 : 1, pointer, open: artOpen, color: hexRgb(colorOf(order[k])), active: !intro,
     ...(SLOT && order[k] !== 'doom' ? { anchor: [SLOT.x, SLOT.y], scale: SLOT.s, openAnchor: SLOT.open } : deskC ? { anchor: [deskC.x, deskC.y], scale: deskC.s } : {}) });
 
+  if (deskC) { heroCap.style.transform = `translate3d(${deskC.x.toFixed(1)}px,${(deskC.y + deskC.s * .5).toFixed(1)}px,0) translateX(-50%)`; heroCap.classList.toggle('off', intro || artOpen > .05 || dist > .28 || !!hands); }
   // hover a station in the 3D world
   if (world && pickXY && now - pickT > 90) { pickT = now; const h = artOpen < .05 ? world.pick(pickXY[0], pickXY[1]) || (onHero(pickXY[0], pickXY[1]) ? 'hero' : null) : null; if (h !== hoverId) { hoverId = h; body.classList.toggle('pick', !!h); } }
 }

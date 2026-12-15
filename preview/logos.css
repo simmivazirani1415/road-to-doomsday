@@ -1,0 +1,18 @@
+/* Official title logos (media/logos). Kept apart from style.css so they can be tuned on their own. */
+.s-title.has-logo{position:relative;display:inline-block;margin-top:14px;line-height:0;background:none;-webkit-text-fill-color:initial;filter:none}
+.s-title.has-logo{--lmax:min(600px,48vw);--lk:228px;--lh:clamp(62px,14vh,132px)}
+@media (max-width:860px){.s-title.has-logo{--lmax:calc(100vw - 2 * var(--gut));--lk:150px;--lh:84px}}
+.s-logo{display:block;width:min(var(--lmax),calc(var(--lk) * var(--sq,1.8) * var(--fit)),calc(var(--lh) * var(--ar,3) * var(--fit)));height:auto;max-width:none;--lf:brightness(1);filter:var(--lf) drop-shadow(0 6px 26px rgba(0,0,0,.85))}
+.s-logo.light{--lf:brightness(0) invert(.94)}
+.s-title .s-tt{display:block}
+.s-title.has-logo .s-tt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.s-title.has-logo::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 35%,rgb(255 255 255/.85) 50%,transparent 65%) 0 0/250% 100% no-repeat;-webkit-mask:var(--logo) 0 0/100% 100% no-repeat;mask:var(--logo) 0 0/100% 100% no-repeat;mix-blend-mode:overlay;opacity:0}
+.stop.swap .s-title.has-logo::after{animation:sweep 1.5s .35s var(--settle) both}
+.stop.swap .s-logo{animation:logoIn 1s var(--settle) both}
+@keyframes sweep{0%{opacity:1;background-position:120% 0}100%{opacity:1;background-position:-30% 0}}
+@keyframes logoIn{from{opacity:0;filter:var(--lf) blur(16px) drop-shadow(0 6px 26px rgba(0,0,0,.85));transform:scale(1.06)}}
+@media (prefers-reduced-motion:reduce){.stop.swap .s-logo,.stop.swap .s-title.has-logo::after{animation:none}}
+.fin-logo{display:block;align-self:flex-start;flex:none;width:auto;object-fit:contain;height:clamp(58px,11vh,118px);max-width:100%;margin:0 0 clamp(6px,1.4vh,16px) -4px;filter:drop-shadow(0 8px 30px rgba(0,0,0,.8)) drop-shadow(0 0 26px rgb(53 255 140/.16))}
+body.at-end .fin-logo{animation:logoIn 1.2s .15s var(--settle) both}
+@media (max-width:860px){.fin-logo{height:54px;margin-bottom:8px}}
+@media (min-width:861px) and (max-height:800px){.fin-logo{height:clamp(52px,8.6vh,68px);margin-bottom:4px}}
