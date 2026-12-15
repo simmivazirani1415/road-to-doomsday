@@ -21,9 +21,14 @@ const MODELS = [`${LOCAL}/hand_landmarker.task`, 'https://storage.googleapis.com
 export const CFG = {
   // pinch (thumb tip to index tip over palm size); tap fires on release, drag starts once the palm moves far enough
   pinchOn: .25, pinchOff: .38, pinchArm: .55, pinchConfirm: 2, releaseConfirm: 2, pinchCooldown: 450,
-  pinchMaxSpeed: 2.5, pinchZ: .5, idxOut: 1.0, tapMaxMs: 1800, dragFrac: .03, dragMinPx: 34,
-  // swipe: the palm centre travels swipeDist palms inside swipeWin, mostly sideways, with an open-ish hand
-  swipeWin: 220, swipeDist: 1.4, swipeFrame: .3, swipeExit: .22, swipeRatio: 1.7, swipeOpen: .4, swipeRearm: 350, swipeOpposite: 750, swipeAfterPinch: 400,
+  pinchMaxSpeed: 2.5, pinchZ: .5, idxOut: 1.0, tapMaxMs: 2500, dragEnabled: false, dragFrac: .03, dragMinPx: 34,
+  // swipe: one sideways stroke of an open-ish hand at a natural speed (not a flick). It counts once the hand has
+  // travelled swipeLen palms (or swipeFrame of the camera width, whichever is less) within swipeMaxMs, peaking above
+  // swipePeak palms/s. Pointing (one finger) never swipes, so aiming is safe.
+  swipeLen: 1.1, swipeFrame: .2, swipeStart: 1.3, swipePeak: 2.3, swipeRest: .5, swipeMaxMs: 950, swipeRatio: 1.3, swipeOpen: .4,
+  swipeRearm: 450, swipeOpposite: 1200, swipeBackRest: 350, swipeAfterPinch: 400, swipeLostMs: 650,
+  // an open hand held still is how people rest their hand, so it triggers nothing unless palmEnabled
+  palmEnabled: false,
   // holds
   fistFirst: 250, fistRepeat: 750,         // back: first after 0.25 s, then every 0.75 s while the fist stays closed
   palmHold: 650, palmMaxSpeed: 1.6, palmRange: .3, palmRangeMs: 300, palmEntry: 500, palmAfterSwipe: 700, palmAfterPinch: 800,
@@ -81,12 +86,12 @@ export class GestureEngine {
   constructor(cfg = {}) {
     this.cfg = { ...CFG, ...cfg, euro: { ...CFG.euro, ...cfg.euro }, drag: { ...CFG.drag, ...cfg.drag }, margin: { ...CFG.margin, ...cfg.margin } };
     this.fx = new OneEuro(this.cfg.euro); this.fy = new OneEuro(this.cfg.euro); this.gx = new OneEuro(this.cfg.drag); this.gy = new OneEuro(this.cfg.drag);
-    this.t = 0; this.aspect = 4 / 3; this.lastPinch = this.pinchEnd = this.lastSwipe = -1e9; this.swipeDir = 0; this.reset();
+    this.t = 0; this.aspect = 4 / 3; this.lastPinch = this.pinchEnd = this.lastSwipe = -1e9; this.swipeDir = 0; this.gone = null; this.reset();
   }
   reset() { // hand gone: forget everything but the cooldowns (an open grab is ended by update())
     Object.assign(this, { hand: false, lost: 0, seen: 0, palm: 0, cPrev: null, speed: 0, gapPrev: null, gapVel: 0, fastT: -1e9,
       pinched: false, below: 0, above: 0, trail: [], hist: [], chist: [], hold: {}, cur: null, pose: null, lock: null, freeze: false,
-      grab: null, prog: 0, holdKey: null, close: 0, fist: { on: false, start: 0, last: 0, next: 0, stop: false }, swipeShow: -1e9 });
+      grab: null, prog: 0, holdKey: null, close: 0, fist: { on: false, start: 0, last: 0, next: 0, stop: false }, swipeShow: -1e9, stroke: null });
     this.fx.reset(); this.fy.reset(); this.gx.reset(); this.gy.reset();
   }
   held(key, on, ms, dt) { // accumulate time in a pose; short flickers pause instead of resetting; fires once per hold
@@ -96,30 +101,33 @@ export class GestureEngine {
     return h.done ? 0 : clamp01(h.acc / ms);
   }
   stopRepeat() { this.fist.stop = true; }
-  // swipe distance: swipeDist palms, but never more than swipeFrame of the camera width (a hand close to the camera is big)
-  swipeThr() { return Math.min(this.cfg.swipeDist * this.palm, this.cfg.swipeFrame * this.aspect); }
+  // swipe distance: swipeLen palms, but never more than swipeFrame of the camera width (a hand close to the camera is big)
+  swipeThr() { return Math.min(this.cfg.swipeLen * this.palm, this.cfg.swipeFrame * this.aspect); }
+  // dir is in screen terms: -1 = to the left (next), +1 = to the right (previous)
+  // A stroke against the last swipe is the hand coming back, unless the hand paused first (swipeBackRest) or
+  // swipeOpposite has passed: that is how people swipe back on purpose.
   trySwipe(dir, t, out) {
     const C = this.cfg, since = t - this.lastSwipe;
-    if (since > C.swipeRearm && (dir === this.swipeDir || since > C.swipeOpposite)) {
-      out.events.push({ type: 'swipe', dir }); this.lastSwipe = t; this.swipeDir = dir; this.swipeShow = t; this.hist = [];
+    const back = dir !== this.swipeDir && (since < C.swipeOpposite || (this.needRest && since < 2500));
+    if (since > C.swipeRearm && !back) {
+      out.events.push({ type: 'swipe', dir }); this.lastSwipe = t; this.swipeDir = dir; this.swipeShow = t; this.needRest = true; this.restAcc = 0;
       this.hold.palm = { acc: 0, off: 0, done: false }; return true;
     }
-    if (dir !== this.swipeDir) { this.lastSwipe = t; this.hist = []; } // the return stroke: swallow it
     return false;
-  } // the app says "nothing further back": wait until the fist opens
+  }
   // a palm-centre offset (image units, aspect-scaled) as screen px, mirrored like the cursor
   toScreen(c, W, H) { const M = this.cfg.margin; return [-c[0] / this.aspect / (1 - M.l - M.r) * W, c[1] / (1 - M.t - M.b) * H]; }
   // lm: 21 landmarks or null; t: ms; W,H: screen px; aspect: video w/h; score: handedness confidence; wl: world landmarks
   update(lm, t, { W = 1280, H = 800, aspect = 4 / 3, score = 1, wl = null } = {}) {
     const C = this.cfg, dt = Math.min(100, Math.max(0, t - (this.t || t))); this.t = t; this.aspect = aspect;
-    const out = { events: [], pose: this.pose, prog: this.prog, hold: this.holdKey, pinching: this.pinched, dragging: !!this.grab?.on, closeness: this.close, hand: this.hand };
+    const out = { events: [], pose: this.pose, prog: this.prog, hold: this.holdKey, pinching: this.pinched, dragging: !!this.grab?.on, closeness: this.close, hand: this.hand, size: this.palm };
     if (!lm || score < C.minScore) { // dropped frame: keep the last state, and only give up after lostGrace
-      // a fast flick that carries the hand out of the camera's view is still a swipe (common with a phone held close)
-      if (this.hand && this.lost === 0 && !this.pinched && this.hist.length >= 2) {
-        const o = this.hist[0], l = this.hist[this.hist.length - 1], thr = this.swipeThr(), dx = l.x - o.x, dy = l.y - o.y;
-        const nearEdge = l.x < C.swipeExit * aspect || l.x > (1 - C.swipeExit) * aspect;
-        const openFrac = this.hist.filter((p) => p.open).length / this.hist.length;
-        if (nearEdge && Math.abs(dx) > thr * .6 && Math.abs(dx) > C.swipeRatio * Math.abs(dy) && openFrac >= C.swipeOpen && t - this.pinchEnd > C.swipeAfterPinch) this.trySwipe(dx > 0 ? -1 : 1, t, out);
+      // a stroke under way when the hand blurs out or leaves the camera's view still counts (common with a phone held close)
+      if (this.hand && this.lost === 0) {
+        const S = this.stroke, l = this.hist[this.hist.length - 1];
+        if (S && !S.fired && l && t - S.lastFast < 160 && S.peak >= C.swipePeak * .8 && S.len >= this.swipeThr() * .45 && S.ok) { this.trySwipe(-S.dir, t, out); S.fired = true; }
+        if (l) this.gone = { t, x: l.x, y: l.y, fired: !!(S && S.fired) || t - this.lastSwipe < 200 };
+        this.stroke = null;
       }
       this.lost += dt;
       if (this.hand && this.lost > C.lostGrace) { if (this.grab?.on) out.events.push({ type: 'grabend', dx: this.grab.dx, dy: this.grab.dy }); this.reset(); }
@@ -128,6 +136,12 @@ export class GestureEngine {
     }
     this.lost = 0; const first = !this.hand; if (first) this.seen = t; this.hand = true; out.hand = true;
     const F = features(lm, aspect, C, wl);
+    // the hand came back after a short blur or exit, clearly further along: that was a swipe too fast for the camera
+    const G = this.gone; this.gone = null;
+    if (G && !G.fired && t - G.t <= C.swipeLostMs && this.palm && !this.pinched && t - this.pinchEnd > C.swipeAfterPinch) {
+      const dx = F.c[0] - G.x, dy = F.c[1] - G.y;
+      if (Math.abs(dx) >= this.swipeThr() && Math.abs(dx) >= C.swipeRatio * Math.abs(dy) && F.nExt >= 2) this.trySwipe(dx > 0 ? -1 : 1, t, out);
+    }
     const ka = first ? 1 : 1 - Math.exp(-dt / 200); this.palm += (F.palm - this.palm) * ka; // smoothed palm size
     const palm = this.palm;
     if (this.cPrev && dt > 0) { // palm-centre speed; any fast frame blocks pinches for a moment (blur can fake a pinch)
@@ -170,7 +184,7 @@ export class GestureEngine {
       this.above = r > C.pinchOff ? this.above + 1 : 0;
       const g = this.grab, raw = this.toScreen([F.c[0] - g.c0[0], F.c[1] - g.c0[1]], W, H);
       g.dx = this.gx.filter(raw[0], t); g.dy = this.gy.filter(raw[1], t);
-      if (!g.on && Math.hypot(g.dx, g.dy) > Math.max(C.dragMinPx, C.dragFrac * W)) { g.on = true; out.events.push({ type: 'grabstart', x: this.lock.x, y: this.lock.y }); }
+      if (C.dragEnabled && !g.on && Math.hypot(g.dx, g.dy) > Math.max(C.dragMinPx, C.dragFrac * W)) { g.on = true; out.events.push({ type: 'grabstart', x: this.lock.x, y: this.lock.y }); }
       if (g.on) out.events.push({ type: 'grab', dx: g.dx, dy: g.dy });
       if (this.above >= C.releaseConfirm) {
         // after a drag the hand usually travels back: treat the drag like a swipe so its return stroke is swallowed
@@ -185,14 +199,40 @@ export class GestureEngine {
     out.closeness = this.pinched ? 1 : clamp01((C.pinchArm - r) / (C.pinchArm - C.pinchOn));
     out.pinching = this.pinched; out.dragging = !!this.grab?.on;
 
-    // ---- swipe: a fast sideways flick of an open-ish hand (fingers blur, so >= 2 straight fingers is enough)
-    this.hist.push({ t, x: F.c[0], y: F.c[1], open: F.nExt >= 2 && !this.pinched });
-    while (this.hist.length && t - this.hist[0].t > C.swipeWin) this.hist.shift();
-    if (!this.pinched && t - this.pinchEnd > C.swipeAfterPinch && this.hist.length >= 3) {
-      const o = this.hist[0], dx = F.c[0] - o.x, dy = F.c[1] - o.y;
-      const openFrac = this.hist.filter((p) => p.open).length / this.hist.length;
-      if (Math.abs(dx) > this.swipeThr() && Math.abs(dx) > C.swipeRatio * Math.abs(dy) && openFrac >= C.swipeOpen)
-        this.trySwipe(dx > 0 ? -1 : 1, t, out); // the image is mirrored: toward the image's right = to the screen's left
+    // ---- swipe: follow one sideways stroke of the palm centre from where it started moving to where it is now
+    const Q = this.hist, qL = Q[Q.length - 1];
+    // a tracking glitch: no hand moves 0.8 palm within one 30 fps frame (a hard flick peaks near 0.55). Start the stroke history over rather than call it a swipe
+    if (qL && t - qL.t < 50 && Math.abs(F.c[0] - qL.x) > .8 * palm) { Q.length = 0; this.stroke = null; }
+    Q.push({ t, x: F.c[0], y: F.c[1], open: F.nExt >= 2 && !this.pinched });
+    while (Q.length && t - Q[0].t > 1200) Q.shift();
+    out.stroke = null;
+    if (this.pinched || t - this.pinchEnd <= C.swipeAfterPinch) this.stroke = null;
+    else if (Q.length >= 3) {
+      let j = Q.length - 1; while (j > 0 && t - Q[j].t < 70) j--; // horizontal speed over the last ~70 ms, palms/s
+      const vx = (F.c[0] - Q[j].x) / palm / Math.max(.001, (t - Q[j].t) / 1000);
+      if (Math.abs(vx) < C.swipeRest) { if ((this.restAcc = (this.restAcc || 0) + dt) >= C.swipeBackRest) this.needRest = false; } else this.restAcc = 0;
+      let S = this.stroke;
+      if (S && (vx * S.dir < -C.swipeRest || t - S.lastFast > 170)) S = this.stroke = null; // reversed, or came to rest
+      if (!S && Math.abs(vx) > C.swipeStart) { // a stroke begins: walk back to where this movement started
+        const dir = Math.sign(vx); let o = Q.length - 1, rest = 0;
+        for (let i = Q.length - 2; i >= 0; i--) {
+          const seg = (Q[i + 1].x - Q[i].x) * dir, sdt = Math.max(1, Q[i + 1].t - Q[i].t);
+          if (seg < -.03 * palm || t - Q[i].t > C.swipeMaxMs) break;
+          if (seg / palm / (sdt / 1000) < C.swipeRest) { rest += sdt; if (rest > 90) break; } else { rest = 0; o = i; }
+        }
+        S = this.stroke = { dir, o: Q[o], peak: 0, lastFast: t, fired: false, len: 0, ok: false };
+      }
+      if (S) {
+        if (vx * S.dir > C.swipeRest) S.lastFast = t;
+        S.peak = Math.max(S.peak, vx * S.dir);
+        const thr = this.swipeThr(); S.len = (F.c[0] - S.o.x) * S.dir;
+        const seg = Q.filter((p) => p.t >= S.o.t), openFrac = seg.filter((p) => p.open).length / seg.length;
+        S.ok = openFrac >= C.swipeOpen && S.len >= C.swipeRatio * Math.abs(F.c[1] - S.o.y);
+        if (!S.fired && S.ok) {
+          out.stroke = { dir: -S.dir, p: clamp01(S.len / thr) }; // screen direction (the image is mirrored)
+          if (S.len >= thr && t - S.o.t <= C.swipeMaxMs && S.peak >= C.swipePeak) { this.trySwipe(-S.dir, t, out); S.fired = true; out.stroke = null; }
+        }
+      }
     }
 
     // ---- fist held: back, then again every fistRepeat while it stays closed. Wall-clock timing, so dropped
@@ -212,7 +252,7 @@ export class GestureEngine {
       for (const p of this.chist) if (t - p.t <= C.palmRangeMs) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); span = Math.max(span, t - p.t); }
       still = span >= 150 && Math.max(x1 - x0, y1 - y0) < C.palmRange * palm && this.speed < C.palmMaxSpeed;
     }
-    const pOk = still && this.flat > C.palmFlat && t - this.seen > C.palmEntry && t - this.lastSwipe > C.palmAfterSwipe && t - this.pinchEnd > C.palmAfterPinch;
+    const pOk = C.palmEnabled && still && this.flat > C.palmFlat && t - this.seen > C.palmEntry && t - this.lastSwipe > C.palmAfterSwipe && t - this.pinchEnd > C.palmAfterPinch;
     const palmP = this.held('palm', pOk, C.palmHold, dt);
     if (palmP === 2) out.events.push({ type: 'palm' });
     const thumbP = this.held('thumb', isThumb && !this.pinched, C.thumbHold, dt);
@@ -243,9 +283,9 @@ export class GestureEngine {
   }
 }
 
-const NAMES = { pinch: 'Pinch: release to go', drag: 'Grab: drag to scrub', swipe: 'Swipe', fist: 'Fist: back (hold to keep going)', palm: 'Open palm: hold to inspect', thumb: 'Thumbs up: hold to add', point: 'Point: aim', hand: 'Hand found' };
-const HOLDS = { fist: 'Fist: back', palm: 'Open palm: inspect', thumb: 'Thumbs up: add' };
-const SAY = { pinch: 'Pinch: go', grabstart: 'Grab', back: 'Fist: back', palm: 'Open palm: inspect', thumb: 'Thumbs up: added' };
+const NAMES = { pinch: 'Fingers together: let go to select', drag: 'Fingers together', swipe: 'Swipe', fist: 'Fist: back (hold to keep going)', palm: 'Open hand: swipe or point', thumb: 'Thumbs up: hold to save', point: 'Pointing: touch thumb + finger', hand: 'Hand found' };
+const HOLDS = { fist: 'Fist: back', palm: 'Open hand', thumb: 'Thumbs up: save' };
+const SAY = { pinch: 'Select', grabstart: 'Fingers together', back: 'Fist: back', palm: 'Open hand', thumb: 'Thumbs up: saved' };
 
 export async function startHands(cb) {
   if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no camera api'), { name: 'NoCamera' });
@@ -276,7 +316,7 @@ export async function startHands(cb) {
       C.forEach(([a, b]) => { g.moveTo(lm[a].x * canvas.width, lm[a].y * canvas.height); g.lineTo(lm[b].x * canvas.width, lm[b].y * canvas.height); }); g.stroke(); });
   }
   function fire(ev) {
-    say(ev.type === 'swipe' ? (ev.dir < 0 ? 'Swipe left: next' : 'Swipe right: previous') : SAY[ev.type]);
+    say(ev.type === 'swipe' ? (ev.dir < 0 ? 'Swipe left: next' : 'Swipe right: back') : SAY[ev.type]);
     cb.onFire?.(ev.type, ev);
     switch (ev.type) {
       case 'pinch': cb.onPinch(ev.x, ev.y); break;
@@ -304,6 +344,8 @@ export async function startHands(cb) {
     const score = res.handedness?.[0]?.[0]?.score ?? res.handednesses?.[0]?.[0]?.score ?? 1;
     out = eng.update(lm || null, t, { W: innerWidth, H: innerHeight, aspect, score, wl });
     out.events.forEach(fire);
+    cb.onStroke?.(out.hand && out.stroke || null);
+    if (out.hand) cb.onSize?.(out.size);
     cb.onPose(out.hand ? out.pose : null);
     if (debug && lm) { const F = features(lm, aspect, CFG, wl);
       label.textContent = `${out.pose} · ext ${F.nExt} curl ${F.nCurl}${F.thumbUp ? ' thumb' : ''} · gap ${(F.gap / F.palm).toFixed(2)} · v ${eng.speed.toFixed(1)}`; return; }

@@ -49,15 +49,22 @@ $('#railKey').innerHTML = UNIVERSES.slice().sort((a, b) => a.lane - b.lane).map(
 function layoutRail() { order.forEach((id, k) => { railEls[id].style.setProperty('--x', (k / (N - 1)).toFixed(4)); railEls[id].dataset.k = k; }); lastIdx = -1; }
 
 let SLOT = null; // phones: where the artifact stage sits (centre x, centre y, size in px)
-let DESK = null; // desktop: the hero artifact floats just right of the current station, clear of its glow
+let DESK = null, DESKH = null, deskC = null; // desktop: the hero artifact floats just right of the current station, clear of its glow
+function fitDesk() {
+  if (VW < 860) { DESK = DESKH = null; return; }
+  const sx = VW * .62, x0 = sx + Math.max(64, VW * .045), sc0 = Math.min(VH * .46, VW * .34);
+  const s = Math.max(180, Math.min(sc0, (VW - 32 - x0) / .92)); // the object fills about 92% of its size box
+  DESK = { x: x0 + s * .46, y: VH * .55 - Math.min(VH * .07, 56), s };
+  // hand control on: the panel holds the bottom right, so the artifact sits above it or left of it, whichever keeps it bigger
+  const hp = $('#hud'), top = $('#guide').getBoundingClientRect().bottom + 10, pTop = hp.offsetTop, pLeft = hp.offsetLeft;
+  const sB = Math.min(sc0, (VW - 32 - x0) / .92, (pTop - 14 - top) / .92), sA = Math.min(sc0, (pLeft - 18 - x0) / .92);
+  DESKH = sB >= sA ? { x: x0 + sB * .46, y: Math.max(top + sB * .46, Math.min(DESK.y, pTop - 14 - sB * .46)), s: sB } : { x: x0 + sA * .46, y: DESK.y, s: sA };
+}
+const onHero = (x, y) => !!deskC && f >= -.45 && Math.hypot(x - deskC.x, y - deskC.y) < deskC.s * .42; // the pointer is on the desktop hero artifact
 function measure() {
   VW = innerWidth; VH = innerHeight;
   const sr = VW < 860 ? $('#artSlot').getBoundingClientRect() : null;
-  if (VW >= 860) {
-    const sx = VW * .62, gap = Math.max(64, VW * .045), sc0 = Math.min(VH * .46, VW * .34);
-    const s = Math.max(180, Math.min(sc0, (VW - 32 - sx - gap) / .92)); // the object fills about 92% of its size box
-    DESK = { x: sx + gap + s * .46, y: VH * .55 - Math.min(VH * .07, 56), s };
-  } else DESK = null;
+  fitDesk();
   SLOT = sr && sr.height > 0 ? { x: sr.left + sr.width / 2, y: sr.top + sr.height / 2 - 8, s: Math.min(sr.height * .84, sr.width * .66) } : null;
   INTRO = VH * .9; STEP = VH * (VW < 860 ? .7 : .8);
   $('#scroller').style.height = (INTRO + (N - 1) * STEP + VH) + 'px';
@@ -246,17 +253,18 @@ world?.setOrder(order, { animate: false });
 /* ---------------- pointer: tilt the artifact, pick stations in the 3D world ---------------- */
 const pointer = [0, 0]; let pickXY = null, hoverId = null;
 addEventListener('pointermove', (e) => { pointer[0] = e.clientX / VW * 2 - 1; pointer[1] = -(e.clientY / VH * 2 - 1); pickXY = [e.clientX, e.clientY]; }, { passive: true });
-const UI = 'button,a,input,.stop,.hd,.guide,.rail,.finale,.intro,.art,.legend,.toast';
+const UI = 'button,a,input,.stop,.hd,.guide,.rail,.finale,.intro,.art,.hud,.toast';
 addEventListener('click', (e) => {
   if (!world || e.target.closest(UI)) return;
+  if (art.hidden && onHero(e.clientX, e.clientY)) { openArt(stopId()); return; } // click the artifact to inspect it
   const id = world.pick(e.clientX, e.clientY); if (id && order.includes(id)) go(order.indexOf(id));
 });
 
 /* ---------------- keys, intro, brand ---------------- */
 addEventListener('keydown', (e) => {
   if (e.target.closest && e.target.closest('input,textarea')) return;
-  if (e.key === 'Escape') { closeArt(); return; }
-  if (!art.hidden) return;
+  if (e.key === 'Escape') { if (!ask.hidden) askClose(); else closeArt(); return; }
+  if (!art.hidden || !ask.hidden) return;
   const k = Math.round(f);
   if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(f < -.5 ? 0 : k + 1); }
   else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); if (k <= 0) toIntro(); else go(k - 1); }
@@ -274,48 +282,56 @@ const RELEASE = new Date(DOOM.date + 'T00:00:00');
 function tickCd() { let s = Math.max(0, (RELEASE - Date.now()) / 1000); const d = Math.floor(s / 86400); s -= d * 86400; const h = Math.floor(s / 3600); s -= h * 3600; const m = Math.floor(s / 60); s = Math.floor(s - m * 60);
   [['#cdD', d], ['#cdH', h], ['#cdM', m], ['#cdS', s]].forEach(([q, v]) => { $(q).textContent = String(v).padStart(2, '0'); }); }
 tickCd(); setInterval(tickCd, 1000);
+if (!REDUCED) setInterval(() => { const c = $('#cd'); if (!body.classList.contains('is-intro') || document.hidden) return; c.classList.add('flip'); setTimeout(() => c.classList.remove('flip'), 900); }, 15000);
+setTimeout(() => $('.intro .how')?.classList.add('on'), 3000); // the how-to hints arrive once the page has settled
 
-/* ---------------- hand control: point, pinch, grab, swipe, fist, palm, thumbs up ---------------- */
-const handsBtn = $('#handsBtn'), cursor = $('#handCursor'), legend = $('#legend'); let hands = null, grab = null, swT;
-const legendRows = $$('.legend [data-g]');
+/* ---------------- hand control: swipe, fist, thumbs up, point and pinch ---------------- */
+const handsBtn = $('#handsBtn'), cursor = $('#handCursor'), hud = $('#hud'), legend = $('#legend'); let hands = null, swT;
+let seenOnce = false; const aura = $('#aura');
+const legendRows = $$('.legend [data-g]'), swL = $('#swL'), swR = $('#swR'), gpopEl = $('#gpop'), hudTip = $('#hudTip'), hudLive = $('#hudLive');
 function handsOff() {
-  hands.stop(); hands = null; grab = null; touching = false; handsBtn.setAttribute('aria-pressed', 'false'); cursor.className = 'hand-cursor';
-  $('#cam').classList.remove('on'); legend.classList.remove('on'); handsBtn.querySelector('.lbl').textContent = 'Hand control';
-  body.classList.remove('hands-on'); fit();
+  hands.stop(); hands = null; handsBtn.setAttribute('aria-pressed', 'false'); cursor.className = 'hand-cursor';
+  $('#cam').classList.remove('on'); handsBtn.querySelector('.lbl').textContent = 'Hand control';
+  body.classList.remove('hands-on', 'hand-seen'); coachEnd(); stroke(null); fit(); seenOnce = false;
   $$('.st.hot').forEach((x) => x.classList.remove('hot'));
 }
 const pressable = (x, y) => document.elementFromPoint(x, y)?.closest('button:not(#handsBtn),#brand');
 const stopId = () => order[clamp(here(), 0, N - 1)];
+const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+function gpop(icon, word) { // a short, big confirmation of the move it saw
+  gpopEl.querySelector('i').textContent = icon; gpopEl.querySelector('b').textContent = word;
+  gpopEl.classList.remove('go'); void gpopEl.offsetWidth; gpopEl.classList.add('go');
+}
+function stroke(s) { // live swipe meter: the screen edge your hand is heading for lights up as the swipe builds
+  swL.style.setProperty('--p', (s && s.dir < 0 ? s.p : 0).toFixed(3)); swR.style.setProperty('--p', (s && s.dir > 0 ? s.p : 0).toFixed(3));
+}
+const done = (g) => !!legend.querySelector(`[data-g~="${g}"].done`);
+function tipNow(size) {
+  setText(hudTip, size > .5 ? 'Too close: move your hand back a little.'
+    : size > 0 && size < .07 ? 'Too far: bring your hand closer.'
+    : !art.hidden ? 'Move your hand to turn it. Make a fist to close.'
+    : f < -.45 ? 'Swipe left to start the journey.'
+    : !done('thumb') && f > .5 ? 'Like this one? Thumbs up saves it.'
+    : !done('pinch') ? 'Point at the artifact, touch thumb and finger: it opens.'
+    : 'Swipe to travel. Fist to go back.');
+}
 const HANDS = {
-  // pinch and release: press the button under the cursor, else fly to the station you aim at, else the next stop
+  // pinch: tap whatever the green dot is on (a button, the artifact, a station), else the next stop
   onPinch(x, y) {
     const el = pressable(x, y); if (el) { el.click(); return; }
     if (!art.hidden) return;
+    if (onHero(x, y)) { openArt(stopId()); return; }
     const wid = world?.pick(x, y); if (wid && order.includes(wid)) { go(order.indexOf(wid)); return; }
     const k = here(); go(k < 0 ? 0 : k + 1);
   },
-  // pinch and drag: in the viewer it turns the artifact, otherwise it scrubs the line (pull left = forward in time)
-  onGrabStart() {
-    if (!art.hidden) grab = { kind: 'turn', p0: [pointer[0], pointer[1]] };
-    else { grab = { kind: 'scrub', f0: snapping ? goK : f, t: f }; touching = true; snapping = false; }
-    cursor.classList.add('grab');
-  },
-  onGrab(dx, dy) {
-    if (!grab) return;
-    if (grab.kind === 'turn') { pointer[0] = clamp(grab.p0[0] + dx / (VW * .25), -1, 1); pointer[1] = clamp(grab.p0[1] - dy / (VH * .25), -1, 1); return; }
-    grab.t = clamp(grab.f0 - dx / (VW * .12), -1.15, N - 1);
-    lenis.scrollTo(Math.max(0, yOf(grab.t)), { lerp: .2, force: true }); lastScrollAt = performance.now();
-  },
-  onGrabEnd() {
-    const g = grab; grab = null; cursor.classList.remove('grab'); if (!g || g.kind !== 'scrub') return;
-    touching = false; if (g.t < -.5) toIntro(); else go(Math.round(g.t));
-  },
-  // swipe: left = next, right = previous (the line moves the way your hand does)
+  // swipe: left = next, right = previous (the line moves the way your hand does). In the viewer the hand turns the artifact instead.
   onSwipe(dir) {
+    if (!art.hidden) return;
     const k = here();
     if (dir < 0) go(k < 0 ? 0 : k + 1); else if (k <= 0) { if (f >= -.5) toIntro(); } else go(k - 1);
+    const e = dir < 0 ? swL : swR; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go');
     cursor.classList.remove('sw-l', 'sw-r'); void cursor.offsetWidth; cursor.classList.add(dir < 0 ? 'sw-l' : 'sw-r');
-    clearTimeout(swT); swT = setTimeout(() => cursor.classList.remove('sw-l', 'sw-r'), 500);
+    clearTimeout(swT); swT = setTimeout(() => { cursor.classList.remove('sw-l', 'sw-r'); swL.classList.remove('go'); swR.classList.remove('go'); }, 650);
   },
   // fist: back. Returning false stops the hold from repeating (viewer closed, or nothing further back)
   onBack() {
@@ -323,45 +339,107 @@ const HANDS = {
     const k = here(); if (k <= 0) { if (f >= -.5) toIntro(); return false; }
     go(k - 1); return true;
   },
-  onPalm() { if (f >= -.5 && art.hidden) openArt(stopId()); },
   onThumb() {
     if (f < -.5) return; const id = stopId();
     if (id === 'doom') toast('Doomsday is where every path ends.');
     else if (path.has(id)) toast(`${byId[id].t} is already in your path.`);
     else toggleAdd(id);
   },
-  onCursor(x, y, prog, pinching, close, dragging) {
+  onCursor(x, y, prog, pinching, close) {
     cursor.classList.add('on'); cursor.style.transform = `translate3d(${x}px,${y}px,0)`;
     cursor.style.setProperty('--p', prog.toFixed(3)); cursor.style.setProperty('--k', (close || 0).toFixed(3));
-    cursor.classList.toggle('pinch', pinching && !dragging);
-    if (art.hidden) { pointer[0] = x / VW * 2 - 1; pointer[1] = -(y / VH * 2 - 1); } // in the viewer only a grab turns the artifact
-    $$('.st.hot').forEach((s) => s.classList.remove('hot')); document.elementFromPoint(x, y)?.closest('.st')?.classList.add('hot');
+    cursor.classList.toggle('pinch', pinching);
+    pointer[0] = x / VW * 2 - 1; pointer[1] = -(y / VH * 2 - 1); // the artifact turns with your hand, in the viewer too
+    const el = document.elementFromPoint(x, y);
+    cursor.classList.toggle('aim', (art.hidden && onHero(x, y)) || !!el?.closest('button:not(#handsBtn),#brand,.st'));
+    $$('.st.hot').forEach((s) => s.classList.remove('hot')); el?.closest('.st')?.classList.add('hot');
   },
   onPose(p) {
     cursor.classList.toggle('idle', !p); cursor.classList.toggle('fist', p === 'fist');
     legendRows.forEach((r) => r.classList.toggle('live', !!p && r.dataset.g.split(' ').includes(p)));
+    if (p && !body.classList.contains('hand-seen') && !seenOnce) { seenOnce = true; gpop('✋', 'Hand recognised'); }
+    body.classList.toggle('hand-seen', !!p); setText(hudLive, p ? 'Tracking' : 'No hand'); if (!p) tipNow();
+    if (p && coach && COACH[coach.i].g === 'hand') coachHit();
   },
-  onFire(type) {
-    const g = { pinch: 'pinch', grabstart: 'drag', swipe: 'swipe', back: 'fist', palm: 'palm', thumb: 'thumb' }[type];
-    if (g) legend.querySelector(`[data-g~="${g}"]`)?.classList.add('done');
+  onStroke: stroke,
+  onSize(sz) { tipNow(sz); },
+  onFire(type, ev) {
+    const g = { pinch: 'pinch', swipe: 'swipe', back: 'fist', thumb: 'thumb' }[type]; if (!g || (g === 'swipe' && !art.hidden)) return; // the viewer ignores swipes
+    legend.querySelector(`[data-g~="${g}"]`)?.classList.add('done');
+    if (type === 'swipe') { if (art.hidden) gpop('👋', ev?.dir < 0 ? 'Next' : 'Back'); }
+    else gpop(...{ pinch: ['🤏', 'Select'], back: ['✊', art.hidden ? 'Back' : 'Close'], thumb: ['👍', 'Saved'] }[type]);
+    aura.classList.remove('pulse'); void aura.offsetWidth; aura.classList.add('pulse');
+    if (coach && COACH[coach.i].g === g) coachHit();
   },
 };
-handsBtn.addEventListener('click', async () => {
+
+// the coach: one move at a time, with a looping demo; it moves on by itself when it sees you do it
+const COACH = [
+  { g: 'hand', e: '✋', t: 'Raise your hand', s: 'Hold one hand up in front of the camera, about half an arm from the screen.', tour: 1 },
+  { g: 'swipe', e: '👋', t: 'Swipe to travel', s: 'Sweep your open hand to the left, like turning a page. You go to the next film.', tour: 1 },
+  { g: 'fist', e: '✊', t: 'Fist to go back', s: 'Close your hand to step back. Keep it closed to keep going back.', tour: 1 },
+  { g: 'thumb', e: '👍', t: 'Thumbs up to save', s: 'Hold a thumbs up for a moment. This film goes into your watch path.' },
+  { g: 'pinch', e: '🤏', t: 'Thumb + finger', s: 'Move the green dot onto the artifact, then touch your thumb and first finger together. It opens.' },
+];
+const TOUR = COACH.filter((c) => c.tour).length;
+const coachEl = $('#coach'), COACHED = 'rtd-hands-coached'; let coach = null, coachT;
+function coachShow() {
+  const st = COACH[coach.i]; coachEl.dataset.g = st.g; coachEl.classList.remove('ok');
+  $('#coEmoji').textContent = st.e; $('#coTitle').textContent = st.t; $('#coSub').textContent = st.s;
+  $('#coStep').textContent = coach.one ? 'Try it now' : `Step ${coach.i + 1} of ${TOUR}`;
+  $('#coDots').innerHTML = coach.one ? '' : COACH.slice(0, TOUR).map((_, j) => `<i class="${j < coach.i ? 'd' : j === coach.i ? 'c' : ''}"></i>`).join('');
+  $('#coSkip').textContent = coach.one ? 'Done' : 'Skip';
+}
+function coachStart(g) { // g: practise one move; no g: the full walk-through
+  clearTimeout(coachT);
+  const i = g ? COACH.findIndex((s) => s.g === g) : 0; if (i < 0) return;
+  coach = { i, one: !!g }; hud.classList.add('coaching'); coachShow();
+}
+function coachHit() {
+  if (!coach || coachEl.classList.contains('ok')) return;
+  coachEl.classList.add('ok'); clearTimeout(coachT);
+  coachT = setTimeout(() => {
+    if (!coach) return;
+    if (coach.one || coach.i >= TOUR - 1) {
+      if (!coach.one) { try { localStorage.setItem(COACHED, '1'); } catch {} toast('You’ve got it. Thumbs up saves a film; point at the artifact and touch thumb and finger to open it.'); }
+      coachEnd(); return;
+    }
+    coach.i++; coachShow();
+  }, 1100);
+}
+function coachEnd() { clearTimeout(coachT); coach = null; hud.classList.remove('coaching'); coachEl.classList.remove('ok'); }
+$('#coSkip').addEventListener('click', () => { if (coach && !coach.one) { try { localStorage.setItem(COACHED, '1'); } catch {} } coachEnd(); });
+$('#hudPractice').addEventListener('click', () => coachStart());
+legendRows.forEach((r) => r.querySelector('button').addEventListener('click', () => coachStart(r.dataset.g.split(' ')[0])));
+new ResizeObserver(() => fitDesk()).observe(hud);
+
+const ask = $('#hcAsk'), ASKED = 'rtd-hands-ok';
+function askClose() { ask.hidden = true; lenis.start(); }
+$('#hcAskNo').addEventListener('click', askClose);
+ask.addEventListener('click', (e) => { if (e.target === ask) askClose(); });
+$('#hcAskGo').addEventListener('click', () => { askClose(); try { localStorage.setItem(ASKED, '1'); } catch {} handsOn(); });
+handsBtn.addEventListener('click', () => {
   if (hands) { handsOff(); return; }
-  if (handsBtn.dataset.busy) return; handsBtn.dataset.busy = '1';
-  handsBtn.querySelector('.lbl').textContent = 'Starting camera…';
+  let ok = false; try { ok = localStorage.getItem(ASKED) === '1'; } catch {}
+  if (ok) handsOn(); else { ask.hidden = false; lenis.stop(); $('#hcAskGo').focus({ preventScroll: true }); }
+});
+async function handsOn() {
+  if (hands || handsBtn.dataset.busy) return; handsBtn.dataset.busy = '1';
+  handsBtn.querySelector('.lbl').textContent = 'Starting camera…'; body.classList.add('hands-starting');
   try {
     const mod = await import('./hands.js');
     hands = await mod.startHands({ video: $('#video'), canvas: $('#camCanvas'), label: $('#gestureName'), ...HANDS });
-    handsBtn.setAttribute('aria-pressed', 'true'); handsBtn.querySelector('.lbl').textContent = 'Hands on'; $('#cam').classList.add('on'); legend.classList.add('on');
-    body.classList.add('hands-on'); fit();
-    legendRows.forEach((r) => r.classList.remove('done'));
-    toast('Hand control is on. Point to aim, pinch to go, pinch and drag to scrub, swipe to step, hold a fist to go back, hold a flat palm to inspect, thumbs up to save.');
+    handsBtn.setAttribute('aria-pressed', 'true'); handsBtn.querySelector('.lbl').textContent = 'Hands on';
+    $('#cam').classList.add('on'); body.classList.add('hands-on'); legendRows.forEach((r) => r.classList.remove('done'));
+    fitDesk(); fit(); tipNow();
+    let coached = false; try { coached = localStorage.getItem(COACHED) === '1'; } catch {}
+    if (!coached) coachStart(); else toast('Hand control is on. Swipe to travel, fist to go back, thumbs up to save, point and pinch to tap.');
   } catch (err) {
     hands = null; handsBtn.querySelector('.lbl').textContent = 'Hand control';
     toast('The camera is not available here' + (err && err.name ? ` (${err.name})` : '') + '. Mouse, touch and keys work everywhere.');
-  } finally { delete handsBtn.dataset.busy; }
-});
+  } finally { delete handsBtn.dataset.busy; body.classList.remove('hands-starting'); }
+}
+$('#hcCard').addEventListener('click', () => { if (hands) coachStart(); else handsBtn.click(); });
 
 /* ---------------- the frame loop ---------------- */
 let f = -1, fPrev = -1, vel = 0, arrived = -1, parkT = 0, last = performance.now(), pickT = 0;
@@ -398,22 +476,23 @@ function frame(now) {
   const shown = showClip(id, clamp(.5 + (fc - k) * .9 + drift, .02, .98), ca, dt);
 
   artOpen += (artWant - artOpen) * (1 - Math.pow(REDUCED ? 0 : .0008, dt));
+  const dW = hands ? DESKH : DESK;
+  if (!dW) deskC = null; else if (!deskC) deskC = { ...dW }; else { const a = 1 - Math.pow(REDUCED ? 0 : .02, dt); deskC.x += (dW.x - deskC.x) * a; deskC.y += (dW.y - deskC.y) * a; deskC.s += (dW.s - deskC.s) * a; }
   const speed = clamp(vel / 2.5, -1, 1), doom = Math.pow(sstep(N - 7, N - 1, fc), 1.2);
   const c1 = hexRgb(colorOf(order[lo])), c2 = hexRgb(colorOf(order[Math.min(N - 1, lo + 1)]));
   fx?.frame(dt, { f: fc, speed, color: c1, color2: c2, mix: frac, doom, active: !intro, clip: shown ? ca : 0 });
   world?.frame(dt, { f, speed, active: !intro, pointer, clip: shown ? ca : 0, focus: artOpen, hideCur: stage ? 1 : 0 });
   stage?.frame(dt, { a: order[lo], b: order[Math.min(N - 1, lo + 1)], mix: frac, dir: vel < -.02 ? -1 : 1, pointer, open: artOpen, color: hexRgb(colorOf(order[k])), active: !intro,
-    ...(SLOT && order[k] !== 'doom' ? { anchor: [SLOT.x, SLOT.y], scale: SLOT.s, openAnchor: SLOT.open } : DESK ? { anchor: [DESK.x, DESK.y], scale: DESK.s } : {}) });
+    ...(SLOT && order[k] !== 'doom' ? { anchor: [SLOT.x, SLOT.y], scale: SLOT.s, openAnchor: SLOT.open } : deskC ? { anchor: [deskC.x, deskC.y], scale: deskC.s } : {}) });
 
   // hover a station in the 3D world
-  if (world && pickXY && now - pickT > 90) { pickT = now; const h = artOpen < .05 ? world.pick(pickXY[0], pickXY[1]) : null; if (h !== hoverId) { hoverId = h; body.classList.toggle('pick', !!h); } }
+  if (world && pickXY && now - pickT > 90) { pickT = now; const h = artOpen < .05 ? world.pick(pickXY[0], pickXY[1]) || (onHero(pickXY[0], pickXY[1]) ? 'hero' : null) : null; if (h !== hoverId) { hoverId = h; body.classList.toggle('pick', !!h); } }
 }
 
 /* ---------------- boot ---------------- */
 body.classList.add('booting'); setTimeout(() => body.classList.remove('booting'), 4600);
-scramble($('.intro .title span'), $('.intro .title span').textContent);
 measure();
 addEventListener('resize', () => { measure(); fit(); fx?.resize(); world?.resize(); stage?.resize(); });
 setIndex(0);
 requestAnimationFrame(frame);
-window.RTD5 = { go, setOrder, openArt, closeArt, get f() { return f; }, get order() { return order; }, world, stage };
+window.RTD5 = { go, setOrder, openArt, closeArt, get f() { return f; }, get order() { return order; }, get desk() { return deskC; }, hands: HANDS, world, stage };

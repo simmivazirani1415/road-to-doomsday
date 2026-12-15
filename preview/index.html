@@ -27,7 +27,7 @@
     <button type="button" role="radio" aria-checked="false" data-order="story">Story order</button>
   </div>
   <nav class="hd-right" aria-label="Tools">
-    <button class="tag" id="handsBtn" type="button" aria-pressed="false"><span class="dot"></span><span class="lbl">Hand control</span></button>
+    <button class="hc-pill" id="handsBtn" type="button" aria-pressed="false"><span class="hc-ico" aria-hidden="true">✋</span><span class="lbl">Hand control</span><em class="hc-new" aria-hidden="true">New</em></button>
     <button class="tag" id="pathBtn" type="button">My path <b id="pathCount">0</b></button>
   </nav>
 </header>
@@ -46,12 +46,24 @@
   <h1 class="title"><span>Every road leads to</span> <em>Doomsday.</em></h1>
   <p class="intro-lede"><b>18 films and series</b> lead into <i>Avengers: Doomsday</i>. Follow the line from 2000 to 2026: each stop shows its legacy symbol, what happens, and why it matters for Doomsday.</p>
   <div class="intro-grid">
-    <div class="cd" aria-label="Time left until Avengers: Doomsday">
-      <span><b id="cdD">00</b><i>days</i></span><span><b id="cdH">00</b><i>hrs</i></span><span><b id="cdM">00</b><i>min</i></span><span><b id="cdS">00</b><i>sec</i></span>
+    <div class="cd-lock">
+      <p class="cd-cap"><b>12.18.26</b> is Doomsday</p>
+      <div class="cd" id="cd" aria-label="Time left until Avengers: Doomsday">
+        <span><b id="cdD">00</b><i>days</i></span><span><b id="cdH">00</b><i>hrs</i></span><span><b id="cdM">00</b><i>min</i></span><span><b id="cdS">00</b><i>sec</i></span>
+        <strong class="cd-word" aria-hidden="true">Doomsday</strong>
+      </div>
     </div>
     <button class="btn-steel btn-go" id="startBtn" type="button">Start the journey <span aria-hidden="true">→</span></button>
   </div>
-  <p class="how"><span>Scroll, swipe or use ← → to travel</span><span>Click any stop to jump</span><span>Or turn on hand control</span></p>
+  <p class="billing"><span>19 stops</span><span>Release or story order</span><span>What to watch and why</span><span>In cinemas 12.18.26</span></p>
+  <div class="intro-foot">
+    <p class="how"><span>Scroll, swipe or use ← → to travel</span><span>Click any stop to jump</span></p>
+    <button class="hc-card" id="hcCard" type="button">
+      <span class="hc-card-ico" aria-hidden="true"><i>👋</i><s></s></span>
+      <span class="hc-card-txt"><small><em>New</em> Hand control</small><b>Control the timeline without touching a thing.</b><span>Swipe the air to travel. Runs in your browser; video never leaves your device.</span></span>
+      <span class="hc-card-go" aria-hidden="true">Try it · 30 sec</span>
+    </button>
+  </div>
 </section>
 
 <!-- phones: the artifact gets its own stage above the stop text -->
@@ -102,16 +114,38 @@
 </div>
 
 <div class="hand-cursor" id="handCursor" aria-hidden="true"><i></i></div>
+<!-- hand control: the panel (moves + a coach that teaches them), the camera, live feedback -->
+<aside class="hud" id="hud" aria-label="Hand control">
+  <div class="hud-hd"><span class="hud-ico" aria-hidden="true">✋</span><b>Hand control</b><span class="hud-live" id="hudLive">No hand</span></div>
+  <div class="coach" id="coach" aria-live="polite">
+    <div class="co-demo" aria-hidden="true"><i id="coEmoji">✋</i></div>
+    <div class="co-head"><small id="coStep">Step 1 of 5</small><b id="coTitle"></b></div>
+    <p class="co-sub" id="coSub"></p>
+    <div class="co-foot"><span class="co-dots" id="coDots"></span><button type="button" class="co-skip" id="coSkip">Skip</button></div>
+  </div>
+  <ul class="legend" id="legend">
+    <li data-g="swipe palm"><button type="button" data-m="Swipe"><i aria-hidden="true">👋</i><span><b>Swipe</b><em>next · back</em></span></button></li>
+    <li data-g="fist"><button type="button" data-m="Back"><i aria-hidden="true">✊</i><span><b>Fist</b><em>go back</em></span></button></li>
+    <li data-g="thumb"><button type="button" data-m="Save"><i aria-hidden="true">👍</i><span><b>Thumbs up</b><em>save</em></span></button></li>
+    <li data-g="pinch point"><button type="button" data-m="Select"><i aria-hidden="true">🤏</i><span><b>Thumb + finger</b><em>select</em></span></button></li>
+  </ul>
+  <p class="hud-tip"><span id="hudTip"></span><button type="button" id="hudPractice">Practice</button></p>
+</aside>
 <div class="cam" id="cam" aria-hidden="true"><video id="video" playsinline muted></video><canvas id="camCanvas"></canvas><span id="gestureName">Starting…</span></div>
-<div class="legend" id="legend" aria-hidden="true">
-  <p>Hands</p>
-  <div data-g="pinch point" data-m="Go"><i>🤏</i><span><b>Pinch</b> go</span></div>
-  <div data-g="drag" data-m="Scrub"><i>🤏</i><span><b>Pinch + drag</b> scrub · turn</span></div>
-  <div data-g="swipe" data-m="Swipe"><i>👋</i><span><b>Swipe</b> ← next · → back</span></div>
-  <div data-g="fist" data-m="Back"><i>✊</i><span><b>Hold fist</b> back, repeats</span></div>
-  <div data-g="palm" data-m="Inspect"><i>✋</i><span><b>Hold flat palm</b> inspect</span></div>
-  <div data-g="thumb" data-m="Save"><i>👍</i><span><b>Thumbs up</b> save</span></div>
+<div class="hc-ask" id="hcAsk" role="dialog" aria-modal="true" aria-labelledby="hcAskT" hidden>
+  <div class="hc-ask-card">
+    <p class="kicker"><em class="hc-new">New</em> Hand control</p>
+    <h3 id="hcAskT">Control the timeline without touching a thing.</h3>
+    <ul class="hc-moves"><li><i aria-hidden="true">👋</i><span><b>Swipe</b> to travel</span></li><li><i aria-hidden="true">✊</i><span><b>Fist</b> to go back</span></li><li><i aria-hidden="true">👍</i><span><b>Thumbs up</b> to save</span></li><li><i aria-hidden="true">🤏</i><span><b>Thumb + finger</b> to select</span></li></ul>
+    <p class="hc-ask-note">Your browser will ask to use the camera. Everything runs in your browser: the video never leaves your device and nothing is recorded.<span class="hc-phone"> On a phone, prop it up, or hold it in one hand and use the other.</span></p>
+    <div class="hc-ask-acts"><button class="btn-steel" id="hcAskGo" type="button">Turn on camera</button><button class="btn-line" id="hcAskNo" type="button">Not now</button></div>
+  </div>
 </div>
+<div class="aura" id="aura" aria-hidden="true"></div>
+<div class="lbox" aria-hidden="true"><i></i><i></i></div>
+<div class="sw-edge l" id="swL" aria-hidden="true"><i></i><span>Next</span></div>
+<div class="sw-edge r" id="swR" aria-hidden="true"><i></i><span>Back</span></div>
+<div class="gpop" id="gpop" aria-hidden="true"><i></i><b></b></div>
 <div class="toast" id="toast" role="status"></div>
 <div class="scroller" id="scroller" aria-hidden="true"></div>
 <footer class="foot">Unofficial, non-commercial fan project. Not affiliated with Marvel, Disney, Sony or 20th Century Studios. Release dates are US dates.</footer>
