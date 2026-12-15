@@ -1,0 +1,154 @@
+{
+ "im": {
+  "file": "im.png",
+  "w": 1366,
+  "h": 240,
+  "source": "https://www.themoviedb.org/movie/1726-iron-man/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/tFlBudnMRqjexXG0PTbDozCNFL1.png",
+  "note": "official title treatment (TMDB banner-free twin of the top-voted, locked logo; same gold art without the MARVEL box)"
+ },
+ "av": {
+  "file": "av.png",
+  "w": 1300,
+  "h": 398,
+  "source": "https://www.themoviedb.org/movie/24428-the-avengers/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/2VLCNzMOGayRGdiSGyaOD0MzA3Y.png",
+  "note": "official title treatment"
+ },
+ "cw": {
+  "file": "cw.png",
+  "w": 1100,
+  "h": 314,
+  "source": "https://www.themoviedb.org/movie/271110-captain-america-civil-war/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/eseYPFH24I6dY1yI81lzT5l2umg.png",
+  "note": "official title treatment"
+ },
+ "iw": {
+  "file": "iw.png",
+  "w": 1200,
+  "h": 442,
+  "source": "https://www.themoviedb.org/movie/299536-avengers-infinity-war/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/iiFFPJduveJnb6D2TYKL4AFJIFn.png",
+  "note": "official title treatment"
+ },
+ "eg": {
+  "file": "eg.png",
+  "w": 1200,
+  "h": 443,
+  "source": "https://www.themoviedb.org/movie/299534-avengers-endgame/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/xfsuTIJ5U5YjnrjtPaPzBO1kVpk.png",
+  "note": "official title treatment (banner-free; brighter silver ENDGAME variant of the top-voted purple logo)"
+ },
+ "lk1": {
+  "file": "lk1.png",
+  "w": 1300,
+  "h": 378,
+  "source": "https://www.themoviedb.org/tv/84958-loki/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/6yb7XUr6l7ctCwf8OJ9NN5brQ53.png",
+  "note": "official title treatment"
+ },
+ "lk2": {
+  "file": "lk1.png",
+  "w": 1300,
+  "h": 378,
+  "source": "https://www.themoviedb.org/tv/84958-loki/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/6yb7XUr6l7ctCwf8OJ9NN5brQ53.png",
+  "note": "official title treatment; same file as lk1, no distinct transparent Season 2 logo found (S2 reused the S1 LOKI design; only the on-screen title was colour-warmed) Shares lk1.png: identical file."
+ },
+ "wi": {
+  "file": "wi.png",
+  "w": 1400,
+  "h": 484,
+  "source": "https://www.themoviedb.org/tv/91363-what-if/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/5fjf3hBqRrF0yU97HM9urTqDckT.png",
+  "note": "official title treatment"
+ },
+ "nwh": {
+  "file": "nwh.png",
+  "w": 1400,
+  "h": 433,
+  "source": "https://www.themoviedb.org/movie/634649-spider-man-no-way-home/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/9xjIoK8eGVvMdiqwUQbEBUeh9Ej.png",
+  "note": "official title treatment"
+ },
+ "mom": {
+  "file": "mom.png",
+  "w": 1400,
+  "h": 416,
+  "source": "https://www.themoviedb.org/movie/453395-doctor-strange-in-the-multiverse-of-madness/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/omz9LWkZgkAEpHeOOdTzSevwG6I.png",
+  "note": "official title treatment"
+ },
+ "tb": {
+  "file": "tb.png",
+  "w": 1400,
+  "h": 118,
+  "source": "https://www.themoviedb.org/movie/986056-thunderbolts/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/majLMXfIqGaoQS3K66aKrNld0Vg.png",
+  "note": "official title treatment (top-voted TMDB logo; MARVEL STUDIOS banner cropped off above the title, otherwise unmodified)"
+ },
+ "xm": {
+  "file": "xm.png",
+  "w": 1343,
+  "h": 203,
+  "source": "https://www.themoviedb.org/movie/36657-x-men/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/bfUbOGdmttSCvar958KkUJlEOiQ.png",
+  "note": "official title treatment"
+ },
+ "dofp": {
+  "file": "dofp.png",
+  "w": 1400,
+  "h": 275,
+  "source": "https://www.themoviedb.org/movie/127585-x-men-days-of-future-past/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/L32DkkUIppv22E0QvyPE53RF7y.png",
+  "note": "official title treatment (same thin-letter design as the Wikipedia infobox logo; higher-res transparent TMDB copy)"
+ },
+ "lo": {
+  "file": "lo.png",
+  "w": 1400,
+  "h": 270,
+  "source": "https://www.themoviedb.org/movie/263115-logan/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/qDbxobWA4J2xVqwuDl71vg8JZxX.png",
+  "note": "official title treatment"
+ },
+ "dw": {
+  "file": "dw.png",
+  "w": 1100,
+  "h": 370,
+  "source": "https://www.themoviedb.org/movie/533535-deadpool-wolverine/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/2o48U3kMXGIqRAkKZQ3n5OTWSBy.png",
+  "note": "official title treatment (note: the '&' is dark red and reads dim on near-black)"
+ },
+ "ff": {
+  "file": "ff.png",
+  "w": 1400,
+  "h": 403,
+  "source": "https://www.themoviedb.org/movie/617126-the-fantastic-4-first-steps/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/aJWifZXpOtw2GnFiOyxKnxnZUq0.png",
+  "note": "official title treatment"
+ },
+ "sm": {
+  "file": "sm.png",
+  "w": 1400,
+  "h": 103,
+  "source": "https://www.themoviedb.org/movie/557-spider-man/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/kNPXwReF35JpWBqGw8HadykznPT.png",
+  "note": "official title treatment"
+ },
+ "asm": {
+  "file": "asm.png",
+  "w": 1400,
+  "h": 164,
+  "source": "https://www.themoviedb.org/movie/1930-the-amazing-spider-man/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/wpjoFEW3fl7NYJNrBW2b1NicW2V.png",
+  "note": "official title treatment"
+ },
+ "doom": {
+  "file": "doom.png",
+  "w": 1100,
+  "h": 429,
+  "source": "https://www.themoviedb.org/movie/1003596-avengers-doomsday/images/logos",
+  "image": "https://image.tmdb.org/t/p/original/91CyJy5oIhNigWQPYMFdqRSVdWv.png",
+  "note": "official title treatment (banner-free twin of the top-voted logo, identical art and canvas size)"
+ }
+}
