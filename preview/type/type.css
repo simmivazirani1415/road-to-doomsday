@@ -1,0 +1,23 @@
+/* Type: Barlow (SIL OFL 1.1, see OFL.txt), the closest open DIN to the URW DIN family marvel.com uses
+   (condensed black for headings, semi-condensed medium for labels, regular for body).
+   To use licensed URW DIN instead, point these families at it; nothing else changes. */
+@font-face{font-family:'RTD';font-style:normal;font-weight:500;font-stretch:50% 79%;font-display:swap;src:url(./barlow-condensed-500.woff2) format('woff2')}
+@font-face{font-family:'RTD';font-style:normal;font-weight:600;font-stretch:50% 79%;font-display:swap;src:url(./barlow-condensed-600.woff2) format('woff2')}
+@font-face{font-family:'RTD';font-style:normal;font-weight:700;font-stretch:50% 79%;font-display:swap;src:url(./barlow-condensed-700.woff2) format('woff2')}
+@font-face{font-family:'RTD';font-style:normal;font-weight:800;font-stretch:50% 79%;font-display:swap;src:url(./barlow-condensed-800.woff2) format('woff2')}
+@font-face{font-family:'RTD';font-style:normal;font-weight:900;font-stretch:50% 79%;font-display:swap;src:url(./barlow-condensed-900.woff2) format('woff2')}
+@font-face{font-family:'RTD';font-style:normal;font-weight:500;font-stretch:80% 92%;font-display:swap;src:url(./barlow-semi-condensed-500.woff2) format('woff2')}
+@font-face{font-family:'RTD';font-style:normal;font-weight:600;font-stretch:80% 92%;font-display:swap;src:url(./barlow-semi-condensed-600.woff2) format('woff2')}
+@font-face{font-family:'RTD';font-style:normal;font-weight:700;font-stretch:80% 92%;font-display:swap;src:url(./barlow-semi-condensed-700.woff2) format('woff2')}
+@font-face{font-family:'RTD';font-style:normal;font-weight:400;font-stretch:93% 125%;font-display:swap;src:url(./barlow-400.woff2) format('woff2')}
+@font-face{font-family:'RTD';font-style:normal;font-weight:500;font-stretch:93% 125%;font-display:swap;src:url(./barlow-500.woff2) format('woff2')}
+@font-face{font-family:'RTD';font-style:normal;font-weight:600;font-stretch:93% 125%;font-display:swap;src:url(./barlow-600.woff2) format('woff2')}
+@font-face{font-family:'RTD';font-style:normal;font-weight:700;font-stretch:93% 125%;font-display:swap;src:url(./barlow-700.woff2) format('woff2')}
+@font-face{font-family:'RTD Display';font-style:normal;font-weight:500;font-stretch:normal;font-display:swap;src:url(./barlow-condensed-500.woff2) format('woff2')}
+@font-face{font-family:'RTD Display';font-style:normal;font-weight:600;font-stretch:normal;font-display:swap;src:url(./barlow-condensed-600.woff2) format('woff2')}
+@font-face{font-family:'RTD Display';font-style:normal;font-weight:700;font-stretch:normal;font-display:swap;src:url(./barlow-condensed-700.woff2) format('woff2')}
+@font-face{font-family:'RTD Display';font-style:normal;font-weight:800;font-stretch:normal;font-display:swap;src:url(./barlow-condensed-800.woff2) format('woff2')}
+@font-face{font-family:'RTD Display';font-style:normal;font-weight:900;font-stretch:normal;font-display:swap;src:url(./barlow-condensed-900.woff2) format('woff2')}
+@font-face{font-family:'RTD Label';font-style:normal;font-weight:500;font-stretch:normal;font-display:swap;src:url(./barlow-semi-condensed-500.woff2) format('woff2')}
+@font-face{font-family:'RTD Label';font-style:normal;font-weight:600;font-stretch:normal;font-display:swap;src:url(./barlow-semi-condensed-600.woff2) format('woff2')}
+@font-face{font-family:'RTD Label';font-style:normal;font-weight:700;font-stretch:normal;font-display:swap;src:url(./barlow-semi-condensed-700.woff2) format('woff2')}
