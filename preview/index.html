@@ -54,6 +54,10 @@
   <p class="how"><span>Scroll, swipe or use ← → to travel</span><span>Click any stop to jump</span><span>Or turn on hand control</span></p>
 </section>
 
+<!-- phones: the artifact gets its own stage above the stop text -->
+<div class="slot-glow" aria-hidden="true"></div>
+<div class="art-slot" id="artSlot"><button type="button" class="slot-hit" id="slotHit" aria-label="Inspect the artifact"></button><p class="slot-cap"><small>Legacy artifact</small><span id="slotName"></span></p><span class="slot-tip" aria-hidden="true">Tap to inspect</span></div>
+
 <!-- the current stop -->
 <article class="stop" id="stop" aria-live="polite">
   <div class="s-side"><div class="s-sym" id="sSym" aria-hidden="true"><i class="wave"></i></div><p class="s-symname"><small>Legacy artifact</small><span id="sSymName"></span></p></div>

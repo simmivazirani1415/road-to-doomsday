@@ -48,8 +48,11 @@ TITLES.forEach((t) => {
 $('#railKey').innerHTML = UNIVERSES.slice().sort((a, b) => a.lane - b.lane).map((u) => `<span data-u="${u.id}" style="--lc:${u.color}"><i></i>${u.name}</span>`).join('');
 function layoutRail() { order.forEach((id, k) => { railEls[id].style.setProperty('--x', (k / (N - 1)).toFixed(4)); railEls[id].dataset.k = k; }); lastIdx = -1; }
 
+let SLOT = null; // phones: where the artifact stage sits (centre x, centre y, size in px)
 function measure() {
   VW = innerWidth; VH = innerHeight;
+  const sr = VW < 860 ? $('#artSlot').getBoundingClientRect() : null;
+  SLOT = sr && sr.height > 0 ? { x: sr.left + sr.width / 2, y: sr.top + sr.height / 2 - 8, s: Math.min(sr.height * .84, sr.width * .66) } : null;
   INTRO = VH * .9; STEP = VH * (VW < 860 ? .7 : .8);
   $('#scroller').style.height = (INTRO + (N - 1) * STEP + VH) + 'px';
   layoutRail();
@@ -86,7 +89,7 @@ function renderStop(id) {
   S.uni.textContent = u ? u.name : '';
   S.phase.textContent = [t.phase, t.kind === 'series' ? 'Series' : null, orderName === 'story' ? t.storyWhen : null].filter(Boolean).join(' · ');
   scramble(S.title, t.t);
-  S.symName.textContent = artName(id);
+  S.symName.textContent = artName(id); $('#slotName').textContent = artName(id) || t.t;
   S.happens.textContent = t.happens;
   S.why.textContent = t.why;
   const cast = (t.cast || []).slice().sort((a, b) => (b[2] ? 1 : 0) - (a[2] ? 1 : 0)).slice(0, 4);
@@ -103,8 +106,9 @@ function renderStop(id) {
 }
 function fit() { // shrink the stop's type a little when its text would not fit between the guide and the rail
   let s = 1; stopEl.style.setProperty('--fit', 1);
-  if (VW < 860) return;
-  for (let i = 0; i < 6 && sBody.offsetHeight > stopEl.clientHeight - 4; i++) { s -= .055; stopEl.style.setProperty('--fit', s.toFixed(3)); }
+  // phones: the text column is stretched, so measure where its last row ends (offsets ignore the swap animation)
+  const over = VW < 860 ? () => { const l = sBody.lastElementChild; return sBody.offsetTop + l.offsetTop + l.offsetHeight > stopEl.clientHeight - 4; } : () => sBody.offsetHeight > stopEl.clientHeight - 4;
+  for (let i = 0; i < 6 && over(); i++) { s -= .055; stopEl.style.setProperty('--fit', s.toFixed(3)); }
 }
 const GLYPHS = 'ΔΣΨΩ#%&/\\<>[]{}=+*01ABDEFGHKMNRSTVXZ';
 function scramble(el, text) { // the title decodes in like a Doombot readout
@@ -210,10 +214,12 @@ function openArt(id = curId) {
   $('#artNote').textContent = (META[id] && META[id].caption) || t.happens;
   $('#artSym').innerHTML = stage ? '' : sym(id);
   art.hidden = false; art.classList.remove('in'); void art.offsetWidth; art.classList.add('in'); $('#artClose').focus({ preventScroll: true });
+  if (SLOT) { const top = $('.art-cap').getBoundingClientRect().top; SLOT.open = [VW / 2, Math.max(VH * .2, top / 2 + 18)]; } // phones: float above the caption
   artWant = 1; body.classList.add('art-open'); stage?.burst(); fx?.burst(colorOf(id)); lenis.stop();
 }
 function closeArt() { if (art.hidden) return; art.hidden = true; artWant = 0; body.classList.remove('art-open'); lenis.start(); }
 $('#artBtn').addEventListener('click', () => openArt());
+$('#slotHit').addEventListener('click', () => openArt());
 $('#artClose').addEventListener('click', closeArt);
 art.addEventListener('click', (e) => { if (e.target === art) closeArt(); });
 
@@ -388,7 +394,8 @@ function frame(now) {
   const c1 = hexRgb(colorOf(order[lo])), c2 = hexRgb(colorOf(order[Math.min(N - 1, lo + 1)]));
   fx?.frame(dt, { f: fc, speed, color: c1, color2: c2, mix: frac, doom, active: !intro, clip: shown ? ca : 0 });
   world?.frame(dt, { f, speed, active: !intro, pointer, clip: shown ? ca : 0, focus: artOpen });
-  stage?.frame(dt, { a: order[lo], b: order[Math.min(N - 1, lo + 1)], mix: frac, dir: vel < -.02 ? -1 : 1, pointer, open: artOpen, color: hexRgb(colorOf(order[k])), active: !intro });
+  stage?.frame(dt, { a: order[lo], b: order[Math.min(N - 1, lo + 1)], mix: frac, dir: vel < -.02 ? -1 : 1, pointer, open: artOpen, color: hexRgb(colorOf(order[k])), active: !intro,
+    ...(SLOT && order[k] !== 'doom' ? { anchor: [SLOT.x, SLOT.y], scale: SLOT.s, openAnchor: SLOT.open } : {}) });
 
   // hover a station in the 3D world
   if (world && pickXY && now - pickT > 90) { pickT = now; const h = artOpen < .05 ? world.pick(pickXY[0], pickXY[1]) : null; if (h !== hoverId) { hoverId = h; body.classList.toggle('pick', !!h); } }

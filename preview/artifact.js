@@ -596,7 +596,8 @@ export function createArtifactStage(canvas, { reducedMotion = false } = {}) {
 
   /* ---------------- loading ---------------- */
   function texSide() {
-    const hero = Math.min(innerHeight * 0.46, innerWidth * 0.34) * 1.6 * COVER * Math.min(MAX_DPR, window.devicePixelRatio || 1);
+    const phone = innerWidth < 860 ? Math.min(innerWidth * 0.6, innerHeight * 0.28) : 0; // the phone artifact stage
+    const hero = Math.max(Math.min(innerHeight * 0.46, innerWidth * 0.34), phone) * 1.6 * COVER * Math.min(MAX_DPR, window.devicePixelRatio || 1);
     return hero > 560 ? 1024 : 512;
   }
   function fit(img, side) { // returns something texImage2D accepts at <= side
@@ -744,7 +745,8 @@ export function createArtifactStage(canvas, { reducedMotion = false } = {}) {
     const an = s.anchor;
     const ax = an ? +an[0] : W * (mobile ? 0.5 : 0.7), ay = an ? +an[1] : H * (mobile ? 0.24 : 0.44);
     const sc = +s.scale || Math.min(H * 0.46, W * 0.34);
-    const cx = ax + (W * 0.5 - ax) * oe, cy = ay + (H * 0.5 - ay) * oe, size = sc * (1 + 0.6 * oe);
+    const oa = s.openAnchor, ox = oa ? +oa[0] : W * 0.5, oy = oa ? +oa[1] : H * 0.5; // where the viewer holds it
+    const cx = ax + (ox - ax) * oe, cy = ay + (oy - ay) * oe, size = sc * (1 + 0.6 * oe);
     NDC[0] = size * COVER / W; NDC[1] = size * COVER / H; NDC[2] = cx / W * 2 - 1; NDC[3] = 1 - cy / H * 2;
     const ncx = NDC[2], ncy = NDC[3];
 

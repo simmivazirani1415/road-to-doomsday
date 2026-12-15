@@ -31,6 +31,7 @@ a{color:inherit}
 #world,#art3d{position:fixed;inset:0;width:100vw;height:100vh;display:block;pointer-events:none}
 #world{z-index:3;transition:filter .6s,opacity .6s}
 #art3d{z-index:4}
+.art-slot,.slot-glow{display:none}
 body.art-open #art3d{z-index:61}
 body.pick{cursor:pointer}
 @media (min-width:861px){#world{-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.36) 0,rgba(0,0,0,.42) 38%,#000 60%);mask-image:linear-gradient(90deg,rgba(0,0,0,.36) 0,rgba(0,0,0,.42) 38%,#000 60%)}
@@ -271,13 +272,34 @@ body.at-end .stop{opacity:0;pointer-events:none}
   .s-side{width:auto;flex-direction:row;gap:12px;text-align:left}
   .s-sym{width:58px;height:58px}.s-sym::before,.s-sym::after{display:none}
   .s-symname{font-size:16px}
-  .s-acts .btn-steel,.s-acts .btn-line{min-height:42px}
+  .s-acts .btn-steel,.s-acts .btn-line{min-height:40px;font-size:10.5px;padding:0 10px}
   .intro{grid-template-columns:1fr;grid-template-areas:"k" "t" "l" "g" "h";top:calc(var(--hdr) + 40px)}
   .intro>.title{font-size:clamp(44px,13vw,72px)}
   .intro-grid{flex-wrap:wrap;margin-top:18px}
-  .s-happens{font-size:15px}.s-why p{font-size:14px}
   .rail-key{display:none}.rail-track{margin:0 10px}.rail .st{width:16px;height:16px;margin:-8px 0 0 -8px}.rail .st .th{display:none}.rail .st.on{width:26px;height:26px;margin:-13px 0 0 -13px}.rail .st.on .th{display:grid}
-  body:not(.art-open) #art3d{opacity:.5}
+  /* the artifact gets its own stage above the text: full strength, its own glow, a caption, tap to inspect */
+  :root{--slot-h:clamp(150px,28svh,240px)}
+  .art-slot{display:block;position:fixed;left:var(--gut);right:var(--gut);top:calc(var(--hdr) + 74px);height:var(--slot-h);z-index:19;transition:opacity .5s}
+  .slot-glow{display:block;position:fixed;left:0;right:0;top:calc(var(--hdr) + 54px);height:calc(var(--slot-h) + 40px);z-index:3;pointer-events:none;transition:opacity .6s;
+    background:radial-gradient(closest-side,color-mix(in srgb,var(--c) 26%,transparent),color-mix(in srgb,var(--c) 8%,transparent) 55%,transparent),radial-gradient(60% 40% at 50% 100%,rgb(var(--bg-rgb)/.0),transparent)}
+  .slot-hit{position:absolute;inset:0 12%;border:0;background:none;cursor:pointer}
+  .slot-cap{position:absolute;left:0;bottom:0;margin:0;max-width:62%;font:italic 400 16px/1.1 var(--serif);color:var(--c);text-shadow:0 1px 12px rgba(0,0,0,.9);pointer-events:none}
+  .slot-cap small{display:block;margin-bottom:3px;font:500 9px/1 var(--mono);font-style:normal;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+  .slot-tip{position:absolute;right:0;bottom:0;font:500 9px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);pointer-events:none}
+  .slot-tip::before{content:"";display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:var(--doom);box-shadow:0 0 8px var(--doom);vertical-align:middle}
+  body.is-intro .art-slot,body.at-end .art-slot,body.art-open .art-slot,body.is-intro .slot-glow,body.at-end .slot-glow,body.art-open .slot-glow{opacity:0;pointer-events:none}
+  body.at-end:not(.art-open) #art3d{opacity:.5}
+  /* the stop text sits under the stage, a little tighter */
+  .stop{top:calc(var(--hdr) + 82px + var(--slot-h));justify-content:flex-start}
+  .s-side{display:none}
+  .s-meta{font-size:9.5px}
+  .s-title{font-size:calc(34px * var(--fit))}
+  .s-happens{font-size:calc(14.5px * var(--fit));line-height:1.45}
+  .s-why{padding:calc(9px * var(--fit)) 12px calc(10px * var(--fit))}
+  .s-why p{font-size:calc(13.5px * var(--fit));line-height:1.45}
+  .s-cast span:nth-of-type(n+3){display:none}
+  #artBtn{display:none}
+  .s-acts{flex-wrap:nowrap}.s-acts>*{flex:1 1 0;justify-content:center}
   #world{opacity:.36}body.is-intro #world{opacity:.6}body.art-open #world{opacity:.2}
   .g-event{display:none}
   .finale{width:auto;right:var(--gut)}
@@ -287,6 +309,10 @@ body.at-end .stop{opacity:0;pointer-events:none}
   .finale{top:calc(var(--hdr) + 44px);justify-content:center}
   .path{columns:1;max-height:96px}
   .legend,.cam{display:none}
+}
+@media (max-width:860px) and (max-height:720px){
+  :root{--slot-h:clamp(120px,24svh,170px)}
+  .s-cast{display:none}
 }
 @media (prefers-reduced-motion:reduce){
   body.booting .rail-line,body.booting .rail .st,body.booting .rail-key{animation:none}
