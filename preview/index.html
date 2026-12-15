@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#040605">
+<meta name="robots" content="noindex">
+<title>Road to Doomsday · every film that leads to Avengers: Doomsday</title>
+<meta name="description" content="An unofficial fan guide: follow the line through the 18 films and series that lead into Avengers: Doomsday, in release or story order, and see why each one matters.">
+<link rel="preload" href="../fonts/Archivo-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"lenis":"../vendor/lenis.mjs"}}</script>
+</head>
+<body class="is-intro">
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="backdrop" id="backdrop" aria-hidden="true"><div class="clips" id="clips"></div><div class="mark" id="mark"></div></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="flash" id="flash" aria-hidden="true"></div>
+
+<header class="hd">
+  <a class="brand" href="#" id="brand" aria-label="Road to Doomsday, back to the start"><span>Road to</span> <em>Doomsday</em></a>
+  <div class="order" role="radiogroup" aria-label="Order">
+    <button type="button" role="radio" aria-checked="true" data-order="release">Release order</button>
+    <button type="button" role="radio" aria-checked="false" data-order="story">Story order</button>
+  </div>
+  <nav class="hd-right" aria-label="Tools">
+    <button class="tag" id="handsBtn" type="button" aria-pressed="false"><span class="dot"></span><span class="lbl">Hand control</span></button>
+    <button class="tag" id="pathBtn" type="button">My path <b id="pathCount">0</b></button>
+  </nav>
+</header>
+
+<!-- the always-on guide: where you are and what comes next -->
+<div class="guide" id="guide" aria-live="polite">
+  <span class="g-stop" id="gStop">Stop 01 / 19</span>
+  <span class="g-now" id="gNow"></span>
+  <span class="g-next" id="gNext"></span>
+</div>
+
+<!-- intro: what this is, in one screen -->
+<section class="intro" id="intro">
+  <p class="kicker">An unofficial fan guide · In cinemas December 18, 2026</p>
+  <h1 class="title"><span>Every road leads to</span> <em>Doomsday.</em></h1>
+  <p class="intro-lede"><b>18 films and series</b> lead into <i>Avengers: Doomsday</i>. Follow the line from 2000 to 2026: each stop shows its legacy symbol, what happens, and why it matters for Doomsday.</p>
+  <div class="intro-grid">
+    <div class="cd" aria-label="Time left until Avengers: Doomsday">
+      <span><b id="cdD">00</b><i>days</i></span><span><b id="cdH">00</b><i>hrs</i></span><span><b id="cdM">00</b><i>min</i></span><span><b id="cdS">00</b><i>sec</i></span>
+    </div>
+    <button class="btn-steel btn-go" id="startBtn" type="button">Start the journey <span aria-hidden="true">→</span></button>
+  </div>
+  <p class="how"><span>Scroll, swipe or use ← → to travel</span><span>Click any stop to jump</span><span>Or turn on hand control</span></p>
+</section>
+
+<!-- the current stop -->
+<article class="stop" id="stop" aria-live="polite">
+  <div class="s-side"><div class="s-sym" id="sSym" aria-hidden="true"><i class="wave"></i></div><p class="s-symname"><small>Legacy symbol</small><span id="sSymName"></span></p></div>
+  <div class="s-body" id="sBody">
+    <p class="s-meta"><span id="sIdx">01</span><span id="sDate"></span><span id="sUni"></span><span id="sPhase"></span></p>
+    <h2 class="s-title" id="sTitle"></h2>
+    <p class="s-happens" id="sHappens"></p>
+    <div class="s-why"><b>Why it matters for Doomsday</b><p id="sWhy"></p></div>
+    <div class="s-cast" id="sCast"></div>
+    <div class="s-acts">
+      <button class="btn-steel" id="artBtn" type="button">See the artifact</button>
+      <a class="btn-line" id="watchBtn" target="_blank" rel="noopener">Where to watch <span aria-hidden="true">↗</span></a>
+      <button class="btn-line" id="addBtn" type="button" aria-pressed="false">+ Add to my path</button>
+    </div>
+  </div>
+</article>
+
+<!-- the metro map: every universe is a line; they all end at Doomsday -->
+<nav class="map" id="map" aria-label="Timeline of films and series">
+  <div class="lanes" id="lanes"></div>
+  <div class="track" id="track"><svg class="lines" id="lines" aria-hidden="true"></svg><div class="stations" id="stations"></div></div>
+</nav>
+
+<!-- the end: your path -->
+<section class="finale" id="finale" aria-hidden="true">
+  <p class="kicker">Stop 19 · December 18, 2026</p>
+  <h2 class="title"><span>All roads end</span> <em>here.</em></h2>
+  <div class="fin-grid">
+    <p class="intro-lede" id="finLede">Every universe on this map collides in <i>Avengers: Doomsday</i>.</p>
+    <div class="fin-path">
+      <p class="kicker">Your watch path <b id="pathN"></b></p>
+      <ol class="path" id="pathList" data-lenis-prevent></ol>
+      <div class="fin-acts"><button class="btn-steel" id="essBtn" type="button">Add the essentials</button><button class="btn-line" id="copyBtn" type="button">Copy my path</button><button class="btn-line" id="againBtn" type="button">Ride it again</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- the artifact viewer -->
+<div class="art" id="art" role="dialog" aria-modal="true" aria-labelledby="artName" hidden>
+  <div class="art-stage"><video id="artVideo" muted playsinline loop preload="none"></video><div class="art-sym" id="artSym"></div></div>
+  <div class="art-cap"><p class="kicker" id="artKick"></p><h3 id="artName"></h3><p id="artNote"></p><button class="btn-line" id="artClose" type="button">Close <span aria-hidden="true">· Esc</span></button></div>
+</div>
+
+<div class="hand-cursor" id="handCursor" aria-hidden="true"><i></i></div>
+<div class="cam" id="cam" aria-hidden="true"><video id="video" playsinline muted></video><canvas id="camCanvas"></canvas><span id="gestureName">Starting…</span></div>
+<div class="legend" id="legend" aria-hidden="true">
+  <p>Hand control</p>
+  <div><i>🤏</i><span><b>Pinch</b> next stop, or the stop you point at</span></div>
+  <div><i>✋</i><span><b>Open palm, hold</b> back one stop</span></div>
+  <div><i>👋</i><span><b>Wave</b> see the artifact</span></div>
+  <div><i>✌️</i><span><b>Two fingers</b> add to my path</span></div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="scroller" id="scroller" aria-hidden="true"></div>
+<footer class="foot">Unofficial, non-commercial fan project. Not affiliated with Marvel, Disney, Sony or 20th Century Studios. Release dates are US dates.</footer>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
