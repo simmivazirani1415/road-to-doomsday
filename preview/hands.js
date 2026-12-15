@@ -1,34 +1,239 @@
 // Hand control: MediaPipe HandLandmarker (Apache-2.0), self-hosted in vendor/mediapipe.
-// Four moves, one hand:
-//   point                  -> aim (the cursor follows your index finger)
-//   pinch                  -> go through the portal: a slow flight to the next stop, or into the star you aim at
-//   wave                   -> open the case file for what you are looking at
-//   two fingers (V, hold)  -> play its video
-//   open palm, hold still  -> go back: close the case file, or fly back one stop
+// One hand, one job per move:
+//   point                 -> aim (the cursor follows your index finger)
+//   pinch (tap)           -> go: the stop you aim at, or the next one; also presses the button under the cursor
+//   pinch + drag          -> grab: scrub along the timeline, or turn the artifact in the viewer
+//   swipe left / right    -> next / previous stop (fast flick of the hand; repeatable)
+//   fist (hold)           -> back: closes the viewer, else one stop back; keep holding to keep going back
+//   open palm (hold)      -> open the artifact viewer
+//   thumbs up (hold)      -> add this stop to your path
 // Served from this site (vendor/mediapipe) so it works anywhere the page does; the CDN is only a fallback.
+//
+// Recognition lives in GestureEngine: a pure state machine (landmarks + timestamp in, events + cursor out),
+// tested off-line in source-assets/studio/hands-test/run-v5.mjs. startHands() only wires it to the camera.
 const VER = '0.10.18';
 const LOCAL = new URL('../vendor/mediapipe', import.meta.url).href;
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
 const MODELS = [`${LOCAL}/hand_landmarker.task`, 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'];
 
-const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-function pose(lm) {
-  const palm = d2(lm[0], lm[9]) || 1e-3;
-  const ext = (tip, pip) => d2(lm[tip], lm[0]) > d2(lm[pip], lm[0]) * 1.12;
-  const f = [ext(8, 6), ext(12, 10), ext(16, 14), ext(20, 18)];
-  const n = f.filter(Boolean).length;
-  const idxOut = d2(lm[8], lm[0]) > palm * 1.0; // a curled fist also brings thumb and index together
-  const pinch = idxOut ? d2(lm[4], lm[8]) / palm : 9;
-  const spread = d2(lm[8], lm[12]) / palm; // V: index and middle apart
-  let name = 'hand';
-  if (pinch < .28) name = 'pinch';
-  else if (f[0] && f[1] && !f[2] && !f[3] && spread > .35) name = 'vee';
-  else if (n >= 4) name = 'palm';
-  else if (f[0] && n === 1) name = 'point';
-  const c = { x: (lm[0].x + lm[9].x) / 2, y: (lm[0].y + lm[9].y) / 2 };
-  return { name, pinch, tip: lm[8], c, palm };
+// Every threshold in one place. Distances are in palm lengths, times in ms, speeds in palm lengths per second,
+// so nothing depends on how far you sit from the camera or on the camera's frame rate.
+export const CFG = {
+  // pinch (thumb tip to index tip over palm size); tap fires on release, drag starts once the palm moves far enough
+  pinchOn: .25, pinchOff: .38, pinchArm: .55, pinchConfirm: 2, releaseConfirm: 2, pinchCooldown: 450,
+  pinchMaxSpeed: 2.5, pinchZ: .5, idxOut: 1.0, tapMaxMs: 1800, dragFrac: .03, dragMinPx: 34,
+  // swipe: the palm centre travels swipeDist palms inside swipeWin, mostly sideways, with an open-ish hand
+  swipeWin: 220, swipeDist: 1.4, swipeRatio: 1.7, swipeOpen: .4, swipeRearm: 350, swipeOpposite: 750, swipeAfterPinch: 400,
+  // holds
+  fistFirst: 250, fistRepeat: 750,         // back: first after 0.25 s, then every 0.75 s while the fist stays closed
+  palmHold: 650, palmMaxSpeed: 1.6, palmRange: .3, palmRangeMs: 300, palmEntry: 500, palmAfterSwipe: 700, palmAfterPinch: 800,
+  palmFlat: .7,                            // a deliberate flat palm: least-straight finger, smoothed (relaxed hands sit at ~.45-.6)
+  thumbHold: 400,
+  poseGrace: 150,                          // a pose may flicker away this long without resetting a hold
+  lostGrace: 300,                          // the hand may vanish this long without resetting anything
+  minScore: .5,                            // handedness confidence below this counts as a dropped frame
+  euro: { minCutoff: .7, beta: .006, dCutoff: 1.0 }, // One Euro cursor filter (screen px)
+  drag: { minCutoff: 1.2, beta: .01, dCutoff: 1.0 },  // One Euro filter for the grab offset (screen px)
+  predict: 20,                             // ms the display may extrapolate the cursor between camera frames
+  margin: { l: .08, r: .08, t: .06, b: .2 }, // camera edges you need not reach: the screen maps to the inner box
+};
+
+// One Euro filter (Casiez et al. 2012): heavy smoothing when still, light when moving. Real timestamps.
+export class OneEuro {
+  constructor({ minCutoff, beta, dCutoff }) { Object.assign(this, { minCutoff, beta, dCutoff }); this.reset(); }
+  reset() { this.x = null; this.dx = 0; this.t = 0; }
+  static a(cut, dt) { const r = 2 * Math.PI * cut * dt; return r / (r + 1); }
+  filter(x, t) {
+    if (this.x === null) { this.x = x; this.dx = 0; this.t = t; return x; }
+    const dt = Math.max(1e-3, (t - this.t) / 1000); this.t = t;
+    this.dx += OneEuro.a(this.dCutoff, dt) * ((x - this.x) / dt - this.dx);
+    this.x += OneEuro.a(this.minCutoff + this.beta * Math.abs(this.dx), dt) * (x - this.x);
+    return this.x;
+  }
 }
-const NAMES = { pinch: 'Pinch: through the portal', vee: 'Two fingers: play', palm: 'Open palm: hold to go back', point: 'Point: aim', hand: 'Hand found' };
+
+// Geometry from one frame. lm: image landmarks (x/width, y/height, z); wl: optional world landmarks (metres, true 3D).
+// aspect = video width / height, so image x, y and z share one unit.
+const PALM = [0, 5, 9, 13, 17], FING = [[5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]];
+const v3 = (P, a, b) => [P[b][0] - P[a][0], P[b][1] - P[a][1], P[b][2] - P[a][2]];
+const cosv = (u, v) => (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / ((Math.hypot(...u) * Math.hypot(...v)) || 1e-9);
+export function features(lm, aspect = 4 / 3, cfg = CFG, wl = null) {
+  const P = lm.map((p) => [p.x * aspect, p.y, (p.z || 0) * aspect]);
+  const Q = wl && wl.length === 21 ? wl.map((p) => [p.x, p.y, p.z || 0]) : P; // joint angles: true 3D when we have it
+  const d = (A, a, b, zw = 1) => Math.hypot(A[a][0] - A[b][0], A[a][1] - A[b][1], (A[a][2] - A[b][2]) * zw);
+  // palm size from five rigid segments (four wrist-to-knuckle + knuckle width), so it survives tilt and turn
+  const palm = (d(P, 0, 5) + d(P, 0, 9) + d(P, 0, 13) + d(P, 0, 17) + d(P, 5, 17) * 1.27) / 5 || 1e-3;
+  // each finger: how straight it is (knuckle->middle joint vs middle joint->tip) and whether the tip reaches past the joint
+  const bend = FING.map(([m, p, t]) => cosv(v3(Q, m, p), v3(Q, p, t)));
+  const reach = FING.map(([, p, t]) => d(Q, t, 0, .5) > d(Q, p, 0, .5));
+  const ext = bend.map((c, i) => c > .5 && reach[i]);
+  const curl = bend.map((c, i) => c < .2 || !reach[i]);
+  const nExt = ext.filter(Boolean).length, nCurl = curl.filter(Boolean).length, flat = Math.min(...bend);
+  // thumb up: the thumb is straight, points up in the image and its tip sits clearly above the index knuckle
+  const tUp = P[2][1] - P[4][1], tSide = Math.abs(P[4][0] - P[2][0]);
+  const thumbUp = cosv(v3(Q, 2, 3), v3(Q, 3, 4)) > .4 && tUp > .3 * palm && tUp > tSide * .8 && P[4][1] < P[5][1] - .25 * palm;
+  const c = [0, 0]; PALM.forEach((i) => { c[0] += P[i][0] / 5; c[1] += P[i][1] / 5; });
+  return { ext, curl, nExt, nCurl, flat, thumbUp, palm, idxReach: d(P, 8, 0), gap: d(P, 4, 8, cfg.pinchZ), c, tip: lm[8] };
+}
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+export class GestureEngine {
+  constructor(cfg = {}) {
+    this.cfg = { ...CFG, ...cfg, euro: { ...CFG.euro, ...cfg.euro }, drag: { ...CFG.drag, ...cfg.drag }, margin: { ...CFG.margin, ...cfg.margin } };
+    this.fx = new OneEuro(this.cfg.euro); this.fy = new OneEuro(this.cfg.euro); this.gx = new OneEuro(this.cfg.drag); this.gy = new OneEuro(this.cfg.drag);
+    this.t = 0; this.aspect = 4 / 3; this.lastPinch = this.pinchEnd = this.lastSwipe = -1e9; this.swipeDir = 0; this.reset();
+  }
+  reset() { // hand gone: forget everything but the cooldowns (an open grab is ended by update())
+    Object.assign(this, { hand: false, lost: 0, seen: 0, palm: 0, cPrev: null, speed: 0, gapPrev: null, gapVel: 0, fastT: -1e9,
+      pinched: false, below: 0, above: 0, trail: [], hist: [], chist: [], hold: {}, cur: null, pose: null, lock: null, freeze: false,
+      grab: null, prog: 0, holdKey: null, close: 0, fist: { on: false, start: 0, last: 0, next: 0, stop: false }, swipeShow: -1e9 });
+    this.fx.reset(); this.fy.reset(); this.gx.reset(); this.gy.reset();
+  }
+  held(key, on, ms, dt) { // accumulate time in a pose; short flickers pause instead of resetting; fires once per hold
+    const h = this.hold[key] || (this.hold[key] = { acc: 0, off: 0, done: false });
+    if (on) { h.off = 0; if (!h.done) h.acc += dt; } else if ((h.off += dt) > this.cfg.poseGrace) { h.acc = 0; h.done = false; }
+    if (!h.done && h.acc >= ms) { h.done = true; return 2; } // 2 = fire now
+    return h.done ? 0 : clamp01(h.acc / ms);
+  }
+  stopRepeat() { this.fist.stop = true; } // the app says "nothing further back": wait until the fist opens
+  // a palm-centre offset (image units, aspect-scaled) as screen px, mirrored like the cursor
+  toScreen(c, W, H) { const M = this.cfg.margin; return [-c[0] / this.aspect / (1 - M.l - M.r) * W, c[1] / (1 - M.t - M.b) * H]; }
+  // lm: 21 landmarks or null; t: ms; W,H: screen px; aspect: video w/h; score: handedness confidence; wl: world landmarks
+  update(lm, t, { W = 1280, H = 800, aspect = 4 / 3, score = 1, wl = null } = {}) {
+    const C = this.cfg, dt = Math.min(100, Math.max(0, t - (this.t || t))); this.t = t; this.aspect = aspect;
+    const out = { events: [], pose: this.pose, prog: this.prog, hold: this.holdKey, pinching: this.pinched, dragging: !!this.grab?.on, closeness: this.close, hand: this.hand };
+    if (!lm || score < C.minScore) { // dropped frame: keep the last state, and only give up after lostGrace
+      this.lost += dt;
+      if (this.hand && this.lost > C.lostGrace) { if (this.grab?.on) out.events.push({ type: 'grabend', dx: this.grab.dx, dy: this.grab.dy }); this.reset(); }
+      if (!this.hand) Object.assign(out, { hand: false, pose: null, prog: 0, hold: null, pinching: false, dragging: false, closeness: 0 });
+      return out;
+    }
+    this.lost = 0; const first = !this.hand; if (first) this.seen = t; this.hand = true; out.hand = true;
+    const F = features(lm, aspect, C, wl);
+    const ka = first ? 1 : 1 - Math.exp(-dt / 200); this.palm += (F.palm - this.palm) * ka; // smoothed palm size
+    const palm = this.palm;
+    if (this.cPrev && dt > 0) { // palm-centre speed; any fast frame blocks pinches for a moment (blur can fake a pinch)
+      const v = Math.hypot(F.c[0] - this.cPrev[0], F.c[1] - this.cPrev[1]) / palm / (dt / 1000); this.speed += (v - this.speed) * (1 - Math.exp(-dt / 100));
+      if (v > C.pinchMaxSpeed) this.fastT = t;
+    }
+    this.cPrev = F.c;
+    this.flat = first ? F.flat : this.flat + (F.flat - this.flat) * (1 - Math.exp(-dt / 100));
+    this.chist.push({ t, x: F.c[0], y: F.c[1] }); while (t - this.chist[0].t > 400) this.chist.shift();
+
+    // ---- pose
+    const idxOut = F.idxReach > palm * C.idxOut;
+    const r = idxOut ? F.gap / palm : 9;
+    const fistish = !idxOut && F.nCurl >= 3 && F.nExt === 0;
+    const isThumb = fistish && F.thumbUp, isFist = fistish && !F.thumbUp;
+    const open = F.nExt >= 4 && r > C.pinchArm; // thumb away from the index: a hand closing into a pinch is not a palm
+
+    // cursor: index tip, mirrored, inner camera box mapped to the screen, One Euro filtered.
+    // A curled index (fist, thumbs up) would drag the cursor down, so the cursor holds still then.
+    if (!fistish || !this.cur) {
+      const M = C.margin, u = clamp01((1 - F.tip.x - M.l) / (1 - M.l - M.r)), v = clamp01((F.tip.y - M.t) / (1 - M.t - M.b));
+      const cx = this.fx.filter(u * W, t), cy = this.fy.filter(v * H, t);
+      const pc = this.cur, ds = pc && dt > 0 ? 1000 / dt : 0;
+      this.cur = { x: cx, y: cy, vx: pc ? (cx - pc.x) * ds : 0, vy: pc ? (cy - pc.y) * ds : 0, t };
+    } else this.cur = { ...this.cur, vx: 0, vy: 0, t };
+    const cx = this.cur.x, cy = this.cur.y;
+
+    // ---- pinch: hysteresis, N-sample confirm, motion + fist gates. Tap = release without moving; drag = moved while pinched
+    if (this.gapPrev !== null && dt > 0) this.gapVel += ((r - this.gapPrev) / (dt / 1000) - this.gapVel) * (1 - Math.exp(-dt / 60));
+    this.gapPrev = idxOut ? r : null; if (!idxOut) this.gapVel = 0;
+    this.trail.push({ t, x: cx, y: cy, r }); while (t - this.trail[0].t > 500) this.trail.shift();
+    if (!this.pinched) {
+      this.below = r < C.pinchOn && !fistish && this.speed < C.pinchMaxSpeed && t - this.fastT > 200 ? this.below + 1 : 0;
+      if (this.below >= C.pinchConfirm && t - this.lastPinch > C.pinchCooldown) {
+        this.pinched = true; this.above = 0; this.lastPinch = t;
+        this.lock = this.aimAt(t); this.gx.reset(); this.gy.reset();
+        this.grab = { c0: F.c.slice(), at: t, on: false, dx: 0, dy: 0 };
+      }
+    } else {
+      this.above = r > C.pinchOff ? this.above + 1 : 0;
+      const g = this.grab, raw = this.toScreen([F.c[0] - g.c0[0], F.c[1] - g.c0[1]], W, H);
+      g.dx = this.gx.filter(raw[0], t); g.dy = this.gy.filter(raw[1], t);
+      if (!g.on && Math.hypot(g.dx, g.dy) > Math.max(C.dragMinPx, C.dragFrac * W)) { g.on = true; out.events.push({ type: 'grabstart', x: this.lock.x, y: this.lock.y }); }
+      if (g.on) out.events.push({ type: 'grab', dx: g.dx, dy: g.dy });
+      if (this.above >= C.releaseConfirm) {
+        // after a drag the hand usually travels back: treat the drag like a swipe so its return stroke is swallowed
+        if (g.on) { out.events.push({ type: 'grabend', dx: g.dx, dy: g.dy }); if (Math.abs(g.dx) > Math.abs(g.dy)) { this.swipeDir = g.dx < 0 ? -1 : 1; this.lastSwipe = t; } }
+        else if (t - g.at < C.tapMaxMs) out.events.push({ type: 'pinch', x: this.lock.x, y: this.lock.y });
+        this.pinched = false; this.lock = null; this.grab = null; this.pinchEnd = t;
+      }
+    }
+    // the cursor holds still while the fingers close (so the pinch does not drag the aim off a star) and while pinched
+    this.freeze = this.pinched || (r < C.pinchArm && this.gapVel < -1.2);
+    if (this.freeze && !this.pinched) this.lock = this.aimAt(t);
+    out.closeness = this.pinched ? 1 : clamp01((C.pinchArm - r) / (C.pinchArm - C.pinchOn));
+    out.pinching = this.pinched; out.dragging = !!this.grab?.on;
+
+    // ---- swipe: a fast sideways flick of an open-ish hand (fingers blur, so >= 2 straight fingers is enough)
+    this.hist.push({ t, x: F.c[0], y: F.c[1], open: F.nExt >= 2 && !this.pinched });
+    while (this.hist.length && t - this.hist[0].t > C.swipeWin) this.hist.shift();
+    if (!this.pinched && t - this.pinchEnd > C.swipeAfterPinch && this.hist.length >= 3) {
+      const o = this.hist[0], dx = (F.c[0] - o.x) / palm, dy = (F.c[1] - o.y) / palm;
+      const openFrac = this.hist.filter((p) => p.open).length / this.hist.length;
+      if (Math.abs(dx) > C.swipeDist && Math.abs(dx) > C.swipeRatio * Math.abs(dy) && openFrac >= C.swipeOpen) {
+        const dir = dx > 0 ? -1 : 1; // the image is mirrored: moving toward the image's right is moving to the screen's left
+        const since = t - this.lastSwipe;
+        if (since > C.swipeRearm && (dir === this.swipeDir || since > C.swipeOpposite)) {
+          out.events.push({ type: 'swipe', dir }); this.lastSwipe = t; this.swipeDir = dir; this.swipeShow = t; this.hist = [];
+          this.hold.palm = { acc: 0, off: 0, done: false };
+        } else if (dir !== this.swipeDir) { this.lastSwipe = t; this.hist = []; } // the return stroke: swallow it
+      }
+    }
+
+    // ---- fist held: back, then again every fistRepeat while it stays closed. Wall-clock timing, so dropped
+    // camera frames neither pause nor reset it; it only resets once the fist has been open for poseGrace.
+    const fs = this.fist;
+    if (isFist && !this.pinched) {
+      if (!fs.on || t - fs.last > C.lostGrace) Object.assign(fs, { on: true, start: t, next: t + C.fistFirst, stop: false });
+      fs.last = t;
+      if (!fs.stop && t >= fs.next) { out.events.push({ type: 'back' }); fs.next = t + C.fistRepeat; }
+    } else if (fs.on && t - fs.last > C.poseGrace) fs.on = false;
+    const fistProg = fs.on && !fs.stop ? clamp01(1 - (fs.next - t) / (fs.next - fs.start <= C.fistFirst ? C.fistFirst : C.fistRepeat)) : 0;
+
+    // ---- open palm held still: open the artifact viewer (not right after the hand appears, not after a swipe)
+    let still = false;
+    if (open) {
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, span = 0;
+      for (const p of this.chist) if (t - p.t <= C.palmRangeMs) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); span = Math.max(span, t - p.t); }
+      still = span >= 150 && Math.max(x1 - x0, y1 - y0) < C.palmRange * palm && this.speed < C.palmMaxSpeed;
+    }
+    const pOk = still && this.flat > C.palmFlat && t - this.seen > C.palmEntry && t - this.lastSwipe > C.palmAfterSwipe && t - this.pinchEnd > C.palmAfterPinch;
+    const palmP = this.held('palm', pOk, C.palmHold, dt);
+    if (palmP === 2) out.events.push({ type: 'palm' });
+    const thumbP = this.held('thumb', isThumb && !this.pinched, C.thumbHold, dt);
+    if (thumbP === 2) out.events.push({ type: 'thumb' });
+
+    // ---- what the UI shows
+    const P = { fist: fistProg, palm: palmP === 2 ? 1 : palmP, thumb: thumbP === 2 ? 1 : thumbP };
+    const key = Object.keys(P).reduce((a, b) => (P[b] > P[a] ? b : a));
+    out.prog = P[key]; out.hold = out.prog > 0 ? key : null;
+    let name = this.grab?.on ? 'drag' : this.pinched || r < C.pinchOn ? 'pinch' : isThumb ? 'thumb' : isFist ? 'fist'
+      : open ? 'palm' : F.ext[0] && F.nExt === 1 ? 'point' : 'hand';
+    if (t - this.swipeShow < 350) name = 'swipe';
+    this.pose = out.pose = name; this.prog = out.prog; this.holdKey = out.hold; this.close = out.closeness;
+    return out;
+  }
+  // where you were aiming before the fingers started to close: 60 ms before the gap last read "open"
+  aimAt(t) {
+    const T = this.trail; let i = T.length - 1; while (i >= 0 && T[i].r < this.cfg.pinchArm) i--;
+    const ref = i >= 0 ? T[i].t - 60 : t - 120; let j = T.length - 1; while (j > 0 && T[j].t > ref) j--;
+    return { x: T[j].x, y: T[j].y };
+  }
+  // where to draw the cursor at display time t: frozen during a pinch (and carried along by a grab), else nudged forward
+  cursorAt(t) {
+    const c = this.cur; if (!c) return null;
+    if (this.freeze && this.lock) return this.grab?.on ? { x: this.lock.x + this.grab.dx, y: this.lock.y + this.grab.dy } : { x: this.lock.x, y: this.lock.y };
+    const k = Math.min(Math.max(0, t - c.t), this.cfg.predict) / 1000;
+    return { x: c.x + c.vx * k, y: c.y + c.vy * k };
+  }
+}
+
+const NAMES = { pinch: 'Pinch: release to go', drag: 'Grab: drag to scrub', swipe: 'Swipe', fist: 'Fist: back (hold to keep going)', palm: 'Open palm: hold to inspect', thumb: 'Thumbs up: hold to add', point: 'Point: aim', hand: 'Hand found' };
+const HOLDS = { fist: 'Fist: back', palm: 'Open palm: inspect', thumb: 'Thumbs up: add' };
+const SAY = { pinch: 'Pinch: go', grabstart: 'Grab', back: 'Fist: back', palm: 'Open palm: inspect', thumb: 'Thumbs up: added' };
 
 export async function startHands(cb) {
   if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no camera api'), { name: 'NoCamera' });
@@ -36,75 +241,80 @@ export async function startHands(cb) {
   let vision, base = LOCAL;
   try { vision = await import(/* @vite-ignore */ `${LOCAL}/vision_bundle.mjs`); } catch { base = CDN; vision = await import(/* @vite-ignore */ `${CDN}/vision_bundle.mjs`); }
   const files = await vision.FilesetResolver.forVisionTasks(`${base}/wasm`);
-  let lmk, lastErr;
-  for (const model of MODELS) for (const delegate of ['GPU', 'CPU']) {
-    if (lmk) break;
-    try { lmk = await vision.HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: model, delegate }, runningMode: 'VIDEO', numHands: 1 }); } catch (e) { lastErr = e; }
-  }
-  if (!lmk) throw lastErr || new Error('hand model failed to load');
+  const make = async (delegates) => { // GPU first, CPU fallback; local model first, Google's copy as a fallback
+    let lastErr;
+    for (const model of MODELS) for (const delegate of delegates) {
+      try { return { lmk: await vision.HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: model, delegate }, runningMode: 'VIDEO', numHands: 1 }), delegate }; } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('hand model failed to load');
+  };
+  let { lmk, delegate } = await make(['GPU', 'CPU']);
   const { video, canvas, label } = cb; video.srcObject = stream; await video.play();
   const g = canvas.getContext('2d');
-  let running = true, last = -1, raf;
   const now = () => performance.now();
-  const S = { cx: innerWidth / 2, cy: innerHeight / 2, pinchOn: false, hist: [], lastWave: 0, lastPinch: 0, hold: {}, msg: '', msgT: 0 };
-  const say = (m) => { S.msg = m; S.msgT = now(); label.textContent = m; };
-  function held(key, on, ms, fire) { // fire once when a pose is held for ms; returns progress 0..1
-    const h = S.hold[key] || (S.hold[key] = { t: 0, done: false });
-    if (!on) { h.t = 0; h.done = false; return 0; }
-    if (!h.t) h.t = now(); const p = Math.min(1, (now() - h.t) / ms);
-    if (p >= 1 && !h.done) { h.done = true; fire(); } return h.done ? 0 : p;
-  }
+  const debug = typeof location !== 'undefined' && /[?&]handsdebug\b/.test(location.search);
+  const eng = new GestureEngine();
+  let running = true, raf = 0, vfc = 0, lastMedia = -1, lastTs = 0, lastDetect = -1e9, cost = 0, msgT = -1e9, out = null, swapping = false;
+  const say = (m) => { if (!m) return; msgT = now(); label.textContent = m; };
+  const C = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
   function draw(res) {
-    canvas.width = video.videoWidth; canvas.height = video.videoHeight; g.clearRect(0, 0, canvas.width, canvas.height);
-    const C = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) { canvas.width = video.videoWidth; canvas.height = video.videoHeight; }
+    g.clearRect(0, 0, canvas.width, canvas.height);
     res.landmarks.forEach((lm) => { g.strokeStyle = doomStroke(); g.lineWidth = 2; g.beginPath();
       C.forEach(([a, b]) => { g.moveTo(lm[a].x * canvas.width, lm[a].y * canvas.height); g.lineTo(lm[b].x * canvas.width, lm[b].y * canvas.height); }); g.stroke(); });
   }
-  // a wave: the open hand swings left-right-left (3 swings) within ~1.3 s
-  function waved() {
-    const H = S.hist; if (H.length < 6) return false;
-    let swings = 0, dir = 0, ext = H[0].x;
-    for (const p of H) {
-      const d = p.x - ext;
-      if (dir >= 0 && d > .045) { if (dir !== 1) swings++; dir = 1; ext = p.x; }
-      else if (dir <= 0 && d < -.045) { if (dir !== -1) swings++; dir = -1; ext = p.x; }
-      else if ((dir === 1 && p.x > ext) || (dir === -1 && p.x < ext)) ext = p.x;
+  function fire(ev) {
+    say(ev.type === 'swipe' ? (ev.dir < 0 ? 'Swipe left: next' : 'Swipe right: previous') : SAY[ev.type]);
+    cb.onFire?.(ev.type, ev);
+    switch (ev.type) {
+      case 'pinch': cb.onPinch(ev.x, ev.y); break;
+      case 'grabstart': cb.onGrabStart?.(ev.x, ev.y); break;
+      case 'grab': cb.onGrab?.(ev.dx, ev.dy); break;
+      case 'grabend': cb.onGrabEnd?.(ev.dx, ev.dy); break;
+      case 'swipe': cb.onSwipe?.(ev.dir); break;
+      case 'back': if (cb.onBack() === false) eng.stopRepeat(); break;
+      case 'palm': cb.onPalm?.(); break;
+      case 'thumb': cb.onThumb?.(); break;
     }
-    return swings >= 3;
   }
-  function loop() {
-    if (!running) return; raf = requestAnimationFrame(loop);
-    if (video.readyState < 2 || video.currentTime === last) return; last = video.currentTime;
-    const res = lmk.detectForVideo(video, now()); draw(res);
-    if (!res.landmarks.length) { label.textContent = 'Show your hand'; S.hist = []; held('palm', false); held('vee', false); cb.onPose(null); return; }
-    const h = pose(res.landmarks[0]);
-    const tx = (1 - h.tip.x) * innerWidth, ty = h.tip.y * innerHeight; // mirrored, like a mirror
-    S.cx += (tx - S.cx) * .35; S.cy += (ty - S.cy) * .35;
-
-    // pinch, with hysteresis: fire once on the closing edge
-    const closing = S.pinchOn ? h.pinch < .38 : h.pinch < .26;
-    if (closing && !S.pinchOn && now() - S.lastPinch > 900) { S.pinchOn = true; S.lastPinch = now(); say('Pinch: through the portal'); cb.onPinch(S.cx, S.cy); }
-    if (!closing) S.pinchOn = false;
-
-    // wave: track the open hand's sideways swings
-    const open = h.name === 'palm';
-    if (open) { S.hist.push({ x: h.c.x, t: now() }); while (S.hist.length && now() - S.hist[0].t > 1300) S.hist.shift(); } else S.hist = [];
-    if (open && now() - S.lastWave > 1500 && waved()) { S.lastWave = now(); S.hist = []; S.hold.palm = { t: 0, done: true }; say('Wave: case file'); cb.onWave(S.cx, S.cy); }
-
-    // palm held still (not waving) for 0.8 s: go back
-    let still = false;
-    if (open && S.hist.length > 4) { const xs = S.hist.map((p) => p.x); still = Math.max(...xs) - Math.min(...xs) < .05; }
-    const back = held('palm', open && still && now() - S.lastWave > 1200, 800, () => { say('Palm: back'); cb.onBack(); });
-    // V held for 0.4 s: play
-    const play = held('vee', h.name === 'vee', 400, () => { say('Two fingers: play'); cb.onPlay(); });
-
-    const prog = Math.max(back, play);
-    cb.onCursor(S.cx, S.cy, prog, S.pinchOn); cb.onPose(h.name);
-    if (now() - S.msgT > 900) label.textContent = (prog > 0 ? Math.round(prog * 100) + '% · ' : '') + (NAMES[h.name] || '');
+  function detect() {
+    const t = now();
+    // on a slow (CPU) delegate, leave the render loop room: detect at most every 1.5x the detection cost
+    if (cost > 16 && t - lastDetect < cost * 1.5) return;
+    let res;
+    try { res = lmk.detectForVideo(video, (lastTs = Math.max(t, lastTs + 1))); } catch (e) {
+      if (delegate === 'GPU' && !swapping) { swapping = true; make(['CPU']).then((r) => { try { lmk.close(); } catch {} ({ lmk, delegate } = r); swapping = false; }, () => { swapping = false; }); }
+      return;
+    }
+    const t1 = now(); cost += ((t1 - t) - cost) * .1; lastDetect = t;
+    draw(res);
+    const lm = res.landmarks[0], wl = res.worldLandmarks?.[0] || null, aspect = (video.videoWidth || 4) / (video.videoHeight || 3);
+    const score = res.handedness?.[0]?.[0]?.score ?? res.handednesses?.[0]?.[0]?.score ?? 1;
+    out = eng.update(lm || null, t, { W: innerWidth, H: innerHeight, aspect, score, wl });
+    out.events.forEach(fire);
+    cb.onPose(out.hand ? out.pose : null);
+    if (debug && lm) { const F = features(lm, aspect, CFG, wl);
+      label.textContent = `${out.pose} · ext ${F.nExt} curl ${F.nCurl}${F.thumbUp ? ' thumb' : ''} · gap ${(F.gap / F.palm).toFixed(2)} · v ${eng.speed.toFixed(1)}`; return; }
+    if (now() - msgT > 900) {
+      if (!out.hand) label.textContent = 'Show your hand';
+      else if (out.prog > 0) label.textContent = Math.round(out.prog * 100) + '% · ' + HOLDS[out.hold];
+      else if (out.closeness > 0 && !out.pinching) label.textContent = 'Pinch ' + Math.round(out.closeness * 100) + '%';
+      else label.textContent = NAMES[out.pose] || '';
+    }
   }
-  loop();
-  return { stop() { running = false; cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); try { lmk.close(); } catch {} } };
+  // one detection per new camera frame: requestVideoFrameCallback where available, else rAF + currentTime
+  const hasVFC = typeof video.requestVideoFrameCallback === 'function';
+  function onVideoFrame(_, meta) { if (!running) return; vfc = video.requestVideoFrameCallback(onVideoFrame); if (meta.mediaTime === lastMedia) return; lastMedia = meta.mediaTime; detect(); }
+  if (hasVFC) vfc = video.requestVideoFrameCallback(onVideoFrame);
+  // the display loop draws the cursor every screen frame, so it glides between 30 fps camera frames
+  function tick() {
+    if (!running) return; raf = requestAnimationFrame(tick);
+    if (!hasVFC && video.readyState >= 2 && video.currentTime !== lastMedia) { lastMedia = video.currentTime; detect(); }
+    if (out?.hand) { const c = eng.cursorAt(now()); if (c) cb.onCursor(c.x, c.y, out.prog, out.pinching, out.closeness, out.dragging); }
+  }
+  tick();
+  return { stop() { running = false; cancelAnimationFrame(raf); if (hasVFC) video.cancelVideoFrameCallback?.(vfc); stream.getTracks().forEach((t) => t.stop()); try { lmk.close(); } catch {} } };
 }
 // skeleton overlay in the site's Doom green (read once from the CSS token)
 let _doomStroke = '';
-function doomStroke() { return _doomStroke || (_doomStroke = getComputedStyle(document.documentElement).getPropertyValue('--doom').trim() || '#3DFF8A'); }
+function doomStroke() { return _doomStroke || (_doomStroke = (typeof getComputedStyle === 'function' && getComputedStyle(document.documentElement).getPropertyValue('--doom').trim()) || '#3DFF8A'); }

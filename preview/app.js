@@ -62,13 +62,15 @@ lenis.on('scroll', () => { if (!snapping) lastScrollAt = performance.now(); });
 addEventListener('touchstart', () => { touching = true; }, { passive: true });
 addEventListener('touchend', () => { touching = false; lastScrollAt = performance.now(); }, { passive: true });
 const yOf = (k) => INTRO + k * STEP;
+let goK = -1; // where the last go() is heading, so repeated gestures stack up instead of re-aiming at the same stop
+const here = () => (snapping ? goK : f < -.5 ? -1 : Math.round(f));
 function go(k, opts = {}) {
-  k = clamp(Math.round(k), 0, N - 1); const dist = Math.abs(k - f);
+  k = clamp(Math.round(k), 0, N - 1); const dist = Math.abs(k - f); goK = k;
   snapping = true; closeArt();
   lenis.scrollTo(yOf(k), { duration: REDUCED ? 0 : Math.min(2.8, 1 + dist * .2), easing: (t) => 1 - Math.pow(1 - t, 3.2), immediate: !!opts.immediate || REDUCED, force: true, onComplete: () => { snapping = false; } });
   if (opts.immediate || REDUCED) snapping = false;
 }
-function toIntro() { snapping = true; closeArt(); lenis.scrollTo(0, { duration: 1.6, force: true, onComplete: () => { snapping = false; } }); }
+function toIntro() { goK = -1; snapping = true; closeArt(); lenis.scrollTo(0, { duration: 1.6, force: true, onComplete: () => { snapping = false; } }); }
 
 /* ---------------- the current stop ---------------- */
 const body = document.body, stopEl = $('#stop'), sBody = $('#sBody');
@@ -261,32 +263,90 @@ function tickCd() { let s = Math.max(0, (RELEASE - Date.now()) / 1000); const d 
   [['#cdD', d], ['#cdH', h], ['#cdM', m], ['#cdS', s]].forEach(([q, v]) => { $(q).textContent = String(v).padStart(2, '0'); }); }
 tickCd(); setInterval(tickCd, 1000);
 
-/* ---------------- hand control: the hand cursor also turns the artifact ---------------- */
-const handsBtn = $('#handsBtn'), cursor = $('#handCursor'), legend = $('#legend'); let hands = null;
-function handsOff() { hands.stop(); hands = null; handsBtn.setAttribute('aria-pressed', 'false'); cursor.classList.remove('on'); $('#cam').classList.remove('on'); legend.classList.remove('on'); handsBtn.querySelector('.lbl').textContent = 'Hand control'; }
+/* ---------------- hand control: point, pinch, grab, swipe, fist, palm, thumbs up ---------------- */
+const handsBtn = $('#handsBtn'), cursor = $('#handCursor'), legend = $('#legend'); let hands = null, grab = null, swT;
+const legendRows = $$('.legend [data-g]');
+function handsOff() {
+  hands.stop(); hands = null; grab = null; touching = false; handsBtn.setAttribute('aria-pressed', 'false'); cursor.className = 'hand-cursor';
+  $('#cam').classList.remove('on'); legend.classList.remove('on'); handsBtn.querySelector('.lbl').textContent = 'Hand control';
+  $$('.st.hot').forEach((x) => x.classList.remove('hot'));
+}
+const pressable = (x, y) => document.elementFromPoint(x, y)?.closest('button:not(#handsBtn),#brand');
+const stopId = () => order[clamp(here(), 0, N - 1)];
+const HANDS = {
+  // pinch and release: press the button under the cursor, else fly to the station you aim at, else the next stop
+  onPinch(x, y) {
+    const el = pressable(x, y); if (el) { el.click(); return; }
+    if (!art.hidden) return;
+    const wid = world?.pick(x, y); if (wid && order.includes(wid)) { go(order.indexOf(wid)); return; }
+    const k = here(); go(k < 0 ? 0 : k + 1);
+  },
+  // pinch and drag: in the viewer it turns the artifact, otherwise it scrubs the line (pull left = forward in time)
+  onGrabStart() {
+    if (!art.hidden) grab = { kind: 'turn', p0: [pointer[0], pointer[1]] };
+    else { grab = { kind: 'scrub', f0: snapping ? goK : f, t: f }; touching = true; snapping = false; }
+    cursor.classList.add('grab');
+  },
+  onGrab(dx, dy) {
+    if (!grab) return;
+    if (grab.kind === 'turn') { pointer[0] = clamp(grab.p0[0] + dx / (VW * .25), -1, 1); pointer[1] = clamp(grab.p0[1] - dy / (VH * .25), -1, 1); return; }
+    grab.t = clamp(grab.f0 - dx / (VW * .12), -1.15, N - 1);
+    lenis.scrollTo(Math.max(0, yOf(grab.t)), { lerp: .2, force: true }); lastScrollAt = performance.now();
+  },
+  onGrabEnd() {
+    const g = grab; grab = null; cursor.classList.remove('grab'); if (!g || g.kind !== 'scrub') return;
+    touching = false; if (g.t < -.5) toIntro(); else go(Math.round(g.t));
+  },
+  // swipe: left = next, right = previous (the line moves the way your hand does)
+  onSwipe(dir) {
+    const k = here();
+    if (dir < 0) go(k < 0 ? 0 : k + 1); else if (k <= 0) { if (f >= -.5) toIntro(); } else go(k - 1);
+    cursor.classList.remove('sw-l', 'sw-r'); void cursor.offsetWidth; cursor.classList.add(dir < 0 ? 'sw-l' : 'sw-r');
+    clearTimeout(swT); swT = setTimeout(() => cursor.classList.remove('sw-l', 'sw-r'), 500);
+  },
+  // fist: back. Returning false stops the hold from repeating (viewer closed, or nothing further back)
+  onBack() {
+    if (!art.hidden) { closeArt(); return false; }
+    const k = here(); if (k <= 0) { if (f >= -.5) toIntro(); return false; }
+    go(k - 1); return true;
+  },
+  onPalm() { if (f >= -.5 && art.hidden) openArt(stopId()); },
+  onThumb() {
+    if (f < -.5) return; const id = stopId();
+    if (id === 'doom') toast('Doomsday is where every path ends.');
+    else if (path.has(id)) toast(`${byId[id].t} is already in your path.`);
+    else toggleAdd(id);
+  },
+  onCursor(x, y, prog, pinching, close, dragging) {
+    cursor.classList.add('on'); cursor.style.transform = `translate3d(${x}px,${y}px,0)`;
+    cursor.style.setProperty('--p', prog.toFixed(3)); cursor.style.setProperty('--k', (close || 0).toFixed(3));
+    cursor.classList.toggle('pinch', pinching && !dragging);
+    if (art.hidden) { pointer[0] = x / VW * 2 - 1; pointer[1] = -(y / VH * 2 - 1); } // in the viewer only a grab turns the artifact
+    $$('.st.hot').forEach((s) => s.classList.remove('hot')); document.elementFromPoint(x, y)?.closest('.st')?.classList.add('hot');
+  },
+  onPose(p) {
+    cursor.classList.toggle('idle', !p); cursor.classList.toggle('fist', p === 'fist');
+    legendRows.forEach((r) => r.classList.toggle('live', !!p && r.dataset.g.split(' ').includes(p)));
+  },
+  onFire(type) {
+    const g = { pinch: 'pinch', grabstart: 'drag', swipe: 'swipe', back: 'fist', palm: 'palm', thumb: 'thumb' }[type];
+    if (g) legend.querySelector(`[data-g~="${g}"]`)?.classList.add('done');
+  },
+};
 handsBtn.addEventListener('click', async () => {
   if (hands) { handsOff(); return; }
+  if (handsBtn.dataset.busy) return; handsBtn.dataset.busy = '1';
   handsBtn.querySelector('.lbl').textContent = 'Starting camera…';
   try {
     const mod = await import('./hands.js');
-    hands = await mod.startHands({
-      video: $('#video'), canvas: $('#camCanvas'), label: $('#gestureName'),
-      onPinch(x, y) { const st = document.elementFromPoint(x, y)?.closest('.st'); const wid = st ? st.dataset.id : world?.pick(x, y);
-        if (wid && order.includes(wid)) go(order.indexOf(wid)); else if (f < -.5) go(0); else go(Math.round(f) + 1); },
-      onWave() { if (f < -.5) return; if (art.hidden) openArt(); else closeArt(); },
-      onPlay() { if (f >= -.5) toggleAdd(); },
-      onBack() { if (!art.hidden) closeArt(); else if (Math.round(f) <= 0) toIntro(); else go(Math.round(f) - 1); },
-      onCursor(x, y, prog, pinching) { cursor.classList.add('on'); cursor.style.transform = `translate3d(${x}px,${y}px,0)`; cursor.style.setProperty('--p', prog.toFixed(3)); cursor.classList.toggle('pinch', pinching);
-        pointer[0] = x / VW * 2 - 1; pointer[1] = -(y / VH * 2 - 1);
-        $$('.st.hot').forEach((s) => s.classList.remove('hot')); document.elementFromPoint(x, y)?.closest('.st')?.classList.add('hot'); },
-      onPose(p) { $$('.legend div').forEach((r, i) => r.classList.toggle('live', (p === 'pinch' && i === 0) || (p === 'palm' && (i === 1 || i === 2)) || (p === 'vee' && i === 3))); },
-    });
+    hands = await mod.startHands({ video: $('#video'), canvas: $('#camCanvas'), label: $('#gestureName'), ...HANDS });
     handsBtn.setAttribute('aria-pressed', 'true'); handsBtn.querySelector('.lbl').textContent = 'Hands on'; $('#cam').classList.add('on'); legend.classList.add('on');
-    toast('Hand control is on. Pinch for the next stop (or point at one first), hold an open palm to go back, wave to inspect the artifact and move your hand to turn it, two fingers to add it to your path.');
+    legendRows.forEach((r) => r.classList.remove('done'));
+    toast('Hand control is on. Point to aim, pinch to go, pinch and drag to scrub, swipe to step, hold a fist to go back, hold a flat palm to inspect, thumbs up to save.');
   } catch (err) {
     hands = null; handsBtn.querySelector('.lbl').textContent = 'Hand control';
     toast('The camera is not available here' + (err && err.name ? ` (${err.name})` : '') + '. Mouse, touch and keys work everywhere.');
-  }
+  } finally { delete handsBtn.dataset.busy; }
 });
 
 /* ---------------- the frame loop ---------------- */

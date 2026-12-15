@@ -100,11 +100,13 @@
 <div class="hand-cursor" id="handCursor" aria-hidden="true"><i></i></div>
 <div class="cam" id="cam" aria-hidden="true"><video id="video" playsinline muted></video><canvas id="camCanvas"></canvas><span id="gestureName">Starting…</span></div>
 <div class="legend" id="legend" aria-hidden="true">
-  <p>Hand control</p>
-  <div><i>🤏</i><span><b>Pinch</b> next stop, or the stop you point at</span></div>
-  <div><i>✋</i><span><b>Open palm, hold</b> back one stop</span></div>
-  <div><i>👋</i><span><b>Wave</b> inspect the artifact (move your hand to turn it)</span></div>
-  <div><i>✌️</i><span><b>Two fingers</b> add to my path</span></div>
+  <p>Hand control <span>try each move</span></p>
+  <div data-g="pinch point"><i>🤏</i><span><b>Pinch</b> go</span></div>
+  <div data-g="drag"><i>🤏</i><span><b>Pinch + drag</b> scrub · turn</span></div>
+  <div data-g="swipe"><i>👋</i><span><b>Swipe</b> ← next · → previous</span></div>
+  <div data-g="fist"><i>✊</i><span><b>Hold a fist</b> back, repeats</span></div>
+  <div data-g="palm"><i>✋</i><span><b>Hold a flat palm</b> inspect</span></div>
+  <div data-g="thumb"><i>👍</i><span><b>Thumbs up</b> add to path</span></div>
 </div>
 <div class="toast" id="toast" role="status"></div>
 <div class="scroller" id="scroller" aria-hidden="true"></div>
