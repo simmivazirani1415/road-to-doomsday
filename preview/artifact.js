@@ -487,6 +487,7 @@ function loadImage(url) {
     const im = new Image();
     im.decoding = 'async';
     im.crossOrigin = 'anonymous';
+    try { im.fetchPriority = 'high'; } catch (e) {}
     im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => res(im.naturalWidth ? im : null)); };
     im.onerror = () => res(null);
     im.src = url;

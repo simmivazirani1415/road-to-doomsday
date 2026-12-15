@@ -144,19 +144,20 @@ function clip(id) {
   if (!CLIP_FOR[id]) return null;
   if (!clipEls[id]) {
     const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.disableRemotePlayback = true; v.setAttribute('aria-hidden', 'true');
-    const c = { v, ready: false, url: '', want: -1, sm: -1, dead: false }; const src = `./media/${CLIP_FOR[id]}.mp4`;
+    const c = { v, ready: false, url: '', want: -1, sm: -1, dead: false, ac: new AbortController() }; const src = `./media/${CLIP_FOR[id]}.mp4`;
     v.addEventListener('loadeddata', () => { c.ready = true; });
     v.addEventListener('seeked', () => { if (!c.dead && c.want >= 0 && Math.abs(v.currentTime - c.want) > HALF_F) v.currentTime = c.want; });
-    fetch(src).then((r) => { if (!r.ok) throw 0; return r.blob(); }).then((bl) => { if (c.dead) return; c.url = URL.createObjectURL(bl); v.src = c.url; }).catch(() => { if (!c.dead) v.src = src; });
+    fetch(src, { priority: 'low', signal: c.ac.signal }).then((r) => { if (!r.ok) throw 0; return r.blob(); }).then((bl) => { if (c.dead) return; c.url = URL.createObjectURL(bl); v.src = c.url; }).catch(() => { if (!c.dead) { v.preload = 'metadata'; v.src = src; } });
     v.addEventListener('error', () => { if (c.dead) return; if (v.src.startsWith('blob:')) v.src = src; else c.broken = true; });
     clipsEl.append(v); clipEls[id] = c;
   }
   return clipEls[id].broken ? null : clipEls[id];
 }
-function retire(id) { const c = clipEls[id]; if (!c || c === clipOn) return; c.dead = true; c.v.removeAttribute('src'); c.v.load(); c.v.remove(); if (c.url) URL.revokeObjectURL(c.url); delete clipEls[id]; }
-function warm() { // at most 4 decoders: one behind, here, two ahead; only while no clip is on screen
+function retire(id) { const c = clipEls[id]; if (!c || c === clipOn) return; c.dead = true; c.ac.abort(); c.v.removeAttribute('src'); c.v.load(); c.v.remove(); if (c.url) URL.revokeObjectURL(c.url); delete clipEls[id]; }
+function warm() { // at most 2 decoders: here and next; only while no clip is on screen, and only once this stop's artifact is in
   if (clipOn) return; const k = clamp(Math.round(f), 0, N - 1); const keep = new Set();
-  for (let j = k - 1; j <= k + 2; j++) if (order[j] && CLIP_FOR[order[j]]) keep.add(order[j]);
+  if (stage && order[k] && stage.info && !stage.info.loaded.includes(order[k]) && performance.now() - artWaitT < 8000) return;
+  for (let j = k; j <= k + 1; j++) if (order[j] && CLIP_FOR[order[j]]) keep.add(order[j]);
   Object.keys(clipEls).forEach((id) => { if (!keep.has(id)) retire(id); }); keep.forEach((id) => clip(id));
 }
 setInterval(warm, 700);
@@ -174,9 +175,9 @@ function showClip(id, t, a, dt) {
 }
 
 /* ---------------- artifacts: renders load around where you are, then everything else ---------------- */
-const loaded = new Set();
+const loaded = new Set(); let artWaitT = 0;
 function loadArt(id) { if (!stage || loaded.has(id)) return; loaded.add(id); Promise.resolve(stage.load(id, { img: `${ART_DIR}${id}.webp`, depth: `${ART_DIR}${id}-depth.webp` })).catch(() => {}); }
-function preload(k) { for (let j = k - 1; j <= k + 2; j++) if (order[j]) loadArt(order[j]); }
+function preload(k) { artWaitT = performance.now(); loadArt(order[k]); for (let j = k - 1; j <= k + 2; j++) if (order[j]) loadArt(order[j]); }
 if (innerWidth >= 860) setTimeout(() => { let i = 0; const t = setInterval(() => { if (i >= order.length) { clearInterval(t); return; } loadArt(order[i++]); }, 600); }, 5000);
 fetch(ART_DIR + 'manifest.json').then((r) => (r.ok ? r.json() : {})).then((m) => { META = m || {}; if (lastIdx >= 0) S.symName.textContent = artName(curId); }).catch(() => {});
 
