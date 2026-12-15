@@ -69,9 +69,10 @@ body.pick{cursor:pointer}
 .em-pill,.brand,.order,.hc-pill,#pathBtn{flex:none}
 /* Made with Emergent: a black pill, top left */
 .hd-left{display:flex;align-items:center;gap:16px}
-.em-pill{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 14px 0 11px;border-radius:999px;background:#000;border:1px solid rgb(255 255 255/.2);color:#fff;text-decoration:none;font:500 12px/1 var(--mono);letter-spacing:.02em;white-space:nowrap;box-shadow:0 8px 22px -10px #000;transition:border-color .25s,box-shadow .25s}
-.em-pill i{flex:none;width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgb(255 255 255/.14)}
-.em-pill small{font-size:inherit;color:rgb(255 255 255/.66)}.em-pill b{font-weight:700;color:#fff}
+.em-pill{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 14px;border-radius:999px;background:#000;border:1px solid rgb(255 255 255/.2);color:#fff;text-decoration:none;font:500 12px/1 var(--mono);letter-spacing:.02em;white-space:nowrap;box-shadow:0 8px 22px -10px #000;transition:border-color .25s,box-shadow .25s}
+.em-by{color:rgb(255 255 255/.7)}
+.em-word{display:block;flex:none;width:60px;height:13px;color:#fff;transform:translateY(2.5px)}
+
 .em-pill{position:relative}.em-pill::after{content:"";position:absolute;inset:-6px -3px}
 .em-pill:hover{border-color:#fff;box-shadow:0 0 0 3px rgb(255 255 255/.08),0 8px 22px -10px #000}
 .tag{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 13px;border:1px solid var(--hair-2);background:rgb(var(--bg-rgb)/.5);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:500 11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:all .3s}
@@ -457,7 +458,9 @@ body.booting .lbox i{animation:lbox 1.2s .2s var(--settle) both}
   .hd .lbl{display:none}
   .hd{gap:6px}.hd-left{gap:8px}
   .brand{padding:6px 0}
-  .em-pill{height:28px;padding:0 10px 0 9px;font-size:11px;gap:6px}.em-pill small{display:none}
+  .em-pill{height:30px;padding:0 11px;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px}
+  .em-by{font-size:7.5px;line-height:1;letter-spacing:.1em;text-transform:uppercase}
+  .em-word{width:46px;height:10px;transform:none}
   .brand{font-size:17px}.brand em{font-size:17px}
   .hc-pill .hc-new{display:none}
   #pathBtn{padding:0 10px;gap:6px}
@@ -549,13 +552,13 @@ body.booting .lbox i{animation:lbox 1.2s .2s var(--settle) both}
   .o-x{display:none}
   .brand{flex-direction:column;align-items:flex-start;gap:2px;font-size:10.5px;letter-spacing:.1em}
   .brand em{font-size:16px;letter-spacing:.01em}
-  .em-pill{padding:0 9px 0 8px}
+  .em-pill{padding:0 10px}
 }
 @media (max-width:379px){
   .hd{gap:4px}.hd-left{gap:6px}
   .order button{padding:0 6px}
   .brand em{font-size:15px}
-  .em-pill{padding:0 8px 0 7px;gap:5px}
+  .em-pill{padding:0 9px}
   #pathBtn{padding:0 8px}
   .hc-pill{padding:0 4px}
 }
