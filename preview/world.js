@@ -666,6 +666,7 @@ export function createWorld(canvas, opts = {}) {
     const active = s.active !== undefined ? !!s.active : f > -0.45;
     const clipA = clamp(Number(s.clip) || 0), focus = clamp(Number(s.focus) || 0);
     const pointer = s.pointer || null;
+    const hideCur = clamp(Number(s.hideCur) || 0); // the hero artifact already shows the current stop's artifact
     fNow = f;
 
     /* order change: retract, swap, regrow, stations glide */
@@ -765,7 +766,7 @@ export function createWorld(canvas, opts = {}) {
       NA.iSt.array[i * 4] = a; NA.iSt.array[i * 4 + 1] = 2.3 + st.rel * 0.22 + cur * 2.2; NA.iSt.array[i * 4 + 2] = cur; NA.iSt.array[i * 4 + 3] = st.ess;
       // artifact thumbnail: lazy, only near the camera
       if (!st.isDoom && st.img === 0 && kN !== undefined && f > -1.3 && Math.abs(kN - f) < 4.5) loadThumb(st);
-      const tw = st.img === 2 ? st.alpha * (past ? 0.5 : 1) * introMix : 0;
+      const tw = st.img === 2 ? st.alpha * (past ? 0.5 : 1) * introMix * (1 - cur * hideCur) : 0;
       st.thumbA += (tw - st.thumbA) * aRate;
       TA.iPos.array[i * 3] = st.pos.x; TA.iPos.array[i * 3 + 1] = st.pos.y; TA.iPos.array[i * 3 + 2] = st.pos.z;
       TA.iTh.array[i * 4] = st.thumbA; TA.iTh.array[i * 4 + 1] = 2.7 + cur * 1.3; TA.iTh.array[i * 4 + 2] = st.cell[0]; TA.iTh.array[i * 4 + 3] = st.cell[1];

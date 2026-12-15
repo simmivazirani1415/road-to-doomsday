@@ -49,9 +49,15 @@ $('#railKey').innerHTML = UNIVERSES.slice().sort((a, b) => a.lane - b.lane).map(
 function layoutRail() { order.forEach((id, k) => { railEls[id].style.setProperty('--x', (k / (N - 1)).toFixed(4)); railEls[id].dataset.k = k; }); lastIdx = -1; }
 
 let SLOT = null; // phones: where the artifact stage sits (centre x, centre y, size in px)
+let DESK = null; // desktop: the hero artifact floats just right of the current station, clear of its glow
 function measure() {
   VW = innerWidth; VH = innerHeight;
   const sr = VW < 860 ? $('#artSlot').getBoundingClientRect() : null;
+  if (VW >= 860) {
+    const sx = VW * .62, gap = Math.max(64, VW * .045), sc0 = Math.min(VH * .46, VW * .34);
+    const s = Math.max(180, Math.min(sc0, (VW - 32 - sx - gap) / .92)); // the object fills about 92% of its size box
+    DESK = { x: sx + gap + s * .46, y: VH * .55 - Math.min(VH * .07, 56), s };
+  } else DESK = null;
   SLOT = sr && sr.height > 0 ? { x: sr.left + sr.width / 2, y: sr.top + sr.height / 2 - 8, s: Math.min(sr.height * .84, sr.width * .66) } : null;
   INTRO = VH * .9; STEP = VH * (VW < 860 ? .7 : .8);
   $('#scroller').style.height = (INTRO + (N - 1) * STEP + VH) + 'px';
@@ -275,6 +281,7 @@ const legendRows = $$('.legend [data-g]');
 function handsOff() {
   hands.stop(); hands = null; grab = null; touching = false; handsBtn.setAttribute('aria-pressed', 'false'); cursor.className = 'hand-cursor';
   $('#cam').classList.remove('on'); legend.classList.remove('on'); handsBtn.querySelector('.lbl').textContent = 'Hand control';
+  body.classList.remove('hands-on'); fit();
   $$('.st.hot').forEach((x) => x.classList.remove('hot'));
 }
 const pressable = (x, y) => document.elementFromPoint(x, y)?.closest('button:not(#handsBtn),#brand');
@@ -347,6 +354,7 @@ handsBtn.addEventListener('click', async () => {
     const mod = await import('./hands.js');
     hands = await mod.startHands({ video: $('#video'), canvas: $('#camCanvas'), label: $('#gestureName'), ...HANDS });
     handsBtn.setAttribute('aria-pressed', 'true'); handsBtn.querySelector('.lbl').textContent = 'Hands on'; $('#cam').classList.add('on'); legend.classList.add('on');
+    body.classList.add('hands-on'); fit();
     legendRows.forEach((r) => r.classList.remove('done'));
     toast('Hand control is on. Point to aim, pinch to go, pinch and drag to scrub, swipe to step, hold a fist to go back, hold a flat palm to inspect, thumbs up to save.');
   } catch (err) {
@@ -393,9 +401,9 @@ function frame(now) {
   const speed = clamp(vel / 2.5, -1, 1), doom = Math.pow(sstep(N - 7, N - 1, fc), 1.2);
   const c1 = hexRgb(colorOf(order[lo])), c2 = hexRgb(colorOf(order[Math.min(N - 1, lo + 1)]));
   fx?.frame(dt, { f: fc, speed, color: c1, color2: c2, mix: frac, doom, active: !intro, clip: shown ? ca : 0 });
-  world?.frame(dt, { f, speed, active: !intro, pointer, clip: shown ? ca : 0, focus: artOpen });
+  world?.frame(dt, { f, speed, active: !intro, pointer, clip: shown ? ca : 0, focus: artOpen, hideCur: stage ? 1 : 0 });
   stage?.frame(dt, { a: order[lo], b: order[Math.min(N - 1, lo + 1)], mix: frac, dir: vel < -.02 ? -1 : 1, pointer, open: artOpen, color: hexRgb(colorOf(order[k])), active: !intro,
-    ...(SLOT && order[k] !== 'doom' ? { anchor: [SLOT.x, SLOT.y], scale: SLOT.s, openAnchor: SLOT.open } : {}) });
+    ...(SLOT && order[k] !== 'doom' ? { anchor: [SLOT.x, SLOT.y], scale: SLOT.s, openAnchor: SLOT.open } : DESK ? { anchor: [DESK.x, DESK.y], scale: DESK.s } : {}) });
 
   // hover a station in the 3D world
   if (world && pickXY && now - pickT > 90) { pickT = now; const h = artOpen < .05 ? world.pick(pickXY[0], pickXY[1]) : null; if (h !== hoverId) { hoverId = h; body.classList.toggle('pick', !!h); } }

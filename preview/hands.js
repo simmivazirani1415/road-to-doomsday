@@ -23,7 +23,7 @@ export const CFG = {
   pinchOn: .25, pinchOff: .38, pinchArm: .55, pinchConfirm: 2, releaseConfirm: 2, pinchCooldown: 450,
   pinchMaxSpeed: 2.5, pinchZ: .5, idxOut: 1.0, tapMaxMs: 1800, dragFrac: .03, dragMinPx: 34,
   // swipe: the palm centre travels swipeDist palms inside swipeWin, mostly sideways, with an open-ish hand
-  swipeWin: 220, swipeDist: 1.4, swipeRatio: 1.7, swipeOpen: .4, swipeRearm: 350, swipeOpposite: 750, swipeAfterPinch: 400,
+  swipeWin: 220, swipeDist: 1.4, swipeFrame: .3, swipeExit: .22, swipeRatio: 1.7, swipeOpen: .4, swipeRearm: 350, swipeOpposite: 750, swipeAfterPinch: 400,
   // holds
   fistFirst: 250, fistRepeat: 750,         // back: first after 0.25 s, then every 0.75 s while the fist stays closed
   palmHold: 650, palmMaxSpeed: 1.6, palmRange: .3, palmRangeMs: 300, palmEntry: 500, palmAfterSwipe: 700, palmAfterPinch: 800,
@@ -95,7 +95,18 @@ export class GestureEngine {
     if (!h.done && h.acc >= ms) { h.done = true; return 2; } // 2 = fire now
     return h.done ? 0 : clamp01(h.acc / ms);
   }
-  stopRepeat() { this.fist.stop = true; } // the app says "nothing further back": wait until the fist opens
+  stopRepeat() { this.fist.stop = true; }
+  // swipe distance: swipeDist palms, but never more than swipeFrame of the camera width (a hand close to the camera is big)
+  swipeThr() { return Math.min(this.cfg.swipeDist * this.palm, this.cfg.swipeFrame * this.aspect); }
+  trySwipe(dir, t, out) {
+    const C = this.cfg, since = t - this.lastSwipe;
+    if (since > C.swipeRearm && (dir === this.swipeDir || since > C.swipeOpposite)) {
+      out.events.push({ type: 'swipe', dir }); this.lastSwipe = t; this.swipeDir = dir; this.swipeShow = t; this.hist = [];
+      this.hold.palm = { acc: 0, off: 0, done: false }; return true;
+    }
+    if (dir !== this.swipeDir) { this.lastSwipe = t; this.hist = []; } // the return stroke: swallow it
+    return false;
+  } // the app says "nothing further back": wait until the fist opens
   // a palm-centre offset (image units, aspect-scaled) as screen px, mirrored like the cursor
   toScreen(c, W, H) { const M = this.cfg.margin; return [-c[0] / this.aspect / (1 - M.l - M.r) * W, c[1] / (1 - M.t - M.b) * H]; }
   // lm: 21 landmarks or null; t: ms; W,H: screen px; aspect: video w/h; score: handedness confidence; wl: world landmarks
@@ -103,6 +114,13 @@ export class GestureEngine {
     const C = this.cfg, dt = Math.min(100, Math.max(0, t - (this.t || t))); this.t = t; this.aspect = aspect;
     const out = { events: [], pose: this.pose, prog: this.prog, hold: this.holdKey, pinching: this.pinched, dragging: !!this.grab?.on, closeness: this.close, hand: this.hand };
     if (!lm || score < C.minScore) { // dropped frame: keep the last state, and only give up after lostGrace
+      // a fast flick that carries the hand out of the camera's view is still a swipe (common with a phone held close)
+      if (this.hand && this.lost === 0 && !this.pinched && this.hist.length >= 2) {
+        const o = this.hist[0], l = this.hist[this.hist.length - 1], thr = this.swipeThr(), dx = l.x - o.x, dy = l.y - o.y;
+        const nearEdge = l.x < C.swipeExit * aspect || l.x > (1 - C.swipeExit) * aspect;
+        const openFrac = this.hist.filter((p) => p.open).length / this.hist.length;
+        if (nearEdge && Math.abs(dx) > thr * .6 && Math.abs(dx) > C.swipeRatio * Math.abs(dy) && openFrac >= C.swipeOpen && t - this.pinchEnd > C.swipeAfterPinch) this.trySwipe(dx > 0 ? -1 : 1, t, out);
+      }
       this.lost += dt;
       if (this.hand && this.lost > C.lostGrace) { if (this.grab?.on) out.events.push({ type: 'grabend', dx: this.grab.dx, dy: this.grab.dy }); this.reset(); }
       if (!this.hand) Object.assign(out, { hand: false, pose: null, prog: 0, hold: null, pinching: false, dragging: false, closeness: 0 });
@@ -171,16 +189,10 @@ export class GestureEngine {
     this.hist.push({ t, x: F.c[0], y: F.c[1], open: F.nExt >= 2 && !this.pinched });
     while (this.hist.length && t - this.hist[0].t > C.swipeWin) this.hist.shift();
     if (!this.pinched && t - this.pinchEnd > C.swipeAfterPinch && this.hist.length >= 3) {
-      const o = this.hist[0], dx = (F.c[0] - o.x) / palm, dy = (F.c[1] - o.y) / palm;
+      const o = this.hist[0], dx = F.c[0] - o.x, dy = F.c[1] - o.y;
       const openFrac = this.hist.filter((p) => p.open).length / this.hist.length;
-      if (Math.abs(dx) > C.swipeDist && Math.abs(dx) > C.swipeRatio * Math.abs(dy) && openFrac >= C.swipeOpen) {
-        const dir = dx > 0 ? -1 : 1; // the image is mirrored: moving toward the image's right is moving to the screen's left
-        const since = t - this.lastSwipe;
-        if (since > C.swipeRearm && (dir === this.swipeDir || since > C.swipeOpposite)) {
-          out.events.push({ type: 'swipe', dir }); this.lastSwipe = t; this.swipeDir = dir; this.swipeShow = t; this.hist = [];
-          this.hold.palm = { acc: 0, off: 0, done: false };
-        } else if (dir !== this.swipeDir) { this.lastSwipe = t; this.hist = []; } // the return stroke: swallow it
-      }
+      if (Math.abs(dx) > this.swipeThr() && Math.abs(dx) > C.swipeRatio * Math.abs(dy) && openFrac >= C.swipeOpen)
+        this.trySwipe(dx > 0 ? -1 : 1, t, out); // the image is mirrored: toward the image's right = to the screen's left
     }
 
     // ---- fist held: back, then again every fistRepeat while it stays closed. Wall-clock timing, so dropped
