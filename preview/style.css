@@ -67,14 +67,17 @@ body.pick{cursor:pointer}
 .order button:not([aria-checked=true]):hover{color:var(--ink)}
 .hd-right{display:flex;gap:6px}
 .em-pill,.brand,.order,.hc-pill,#pathBtn{flex:none}
-/* Made with Emergent: a black pill, top left */
+/* Built with Emergent: a black pill, top left, meant to be noticed */
 .hd-left{display:flex;align-items:center;gap:16px}
-.em-pill{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 14px;border-radius:999px;background:#000;border:1px solid rgb(255 255 255/.2);color:#fff;text-decoration:none;font:500 12px/1 var(--mono);letter-spacing:.02em;white-space:nowrap;box-shadow:0 8px 22px -10px #000;transition:border-color .25s,box-shadow .25s}
-.em-by{color:rgb(255 255 255/.7)}
-.em-word{display:block;flex:none;width:60px;height:13px;color:#fff;transform:translateY(2.5px)}
+.em-pill{display:inline-flex;align-items:center;gap:11px;height:46px;padding:0 21px 0 20px;border-radius:999px;background:#000 linear-gradient(110deg,transparent 38%,rgb(255 255 255/.16) 50%,transparent 62%) 160% 0/260% 100% no-repeat;border:1.5px solid rgb(255 255 255/.62);color:#fff;text-decoration:none;font:500 14.5px/1 var(--mono);letter-spacing:.02em;white-space:nowrap;box-shadow:0 0 0 4px rgb(255 255 255/.07),0 0 30px -6px rgb(255 255 255/.35),0 12px 28px -12px #000;transition:border-color .25s,box-shadow .25s,transform .25s var(--settle);animation:emSheen 6s 1.2s ease-in-out infinite}
+@keyframes emSheen{0%,62%{background-position:160% 0}100%{background-position:-60% 0}}
+.em-by{color:rgb(255 255 255/.8)}
+.em-word{display:block;flex:none;width:88px;height:19px;color:#fff;transform:translateY(3.5px)}
 
 .em-pill{position:relative}.em-pill::after{content:"";position:absolute;inset:-6px -3px}
-.em-pill:hover{border-color:#fff;box-shadow:0 0 0 3px rgb(255 255 255/.08),0 8px 22px -10px #000}
+.em-pill:hover{border-color:#fff;transform:translateY(-1px) scale(1.03);box-shadow:0 0 0 5px rgb(255 255 255/.1),0 0 40px -4px rgb(255 255 255/.5),0 14px 30px -12px #000}
+.em-pill:focus-visible{outline:2px solid #fff;outline-offset:4px}
+@media (prefers-reduced-motion:reduce){.em-pill{animation:none}.em-pill:hover{transform:none}}
 .tag{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 13px;border:1px solid var(--hair-2);background:rgb(var(--bg-rgb)/.5);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:500 11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:all .3s}
 .tag:hover{background:var(--metal);color:#070908;border-color:#C9CDCA}
 .tag b{font-weight:500;color:var(--doom)}.tag:hover b{color:#070908}
@@ -458,9 +461,9 @@ body.booting .lbox i{animation:lbox 1.2s .2s var(--settle) both}
   .hd .lbl{display:none}
   .hd{gap:6px}.hd-left{gap:8px}
   .brand{padding:6px 0}
-  .em-pill{height:30px;padding:0 11px;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px}
-  .em-by{font-size:7.5px;line-height:1;letter-spacing:.1em;text-transform:uppercase}
-  .em-word{width:46px;height:10px;transform:none}
+  .em-pill{height:38px;padding:0 12px;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;border-width:1.5px;box-shadow:0 0 0 3px rgb(255 255 255/.07),0 0 22px -6px rgb(255 255 255/.35)}
+  .em-by{font-size:8px;line-height:1;letter-spacing:.12em;text-transform:uppercase}
+  .em-word{width:56px;height:12px;transform:none}
   .brand{font-size:17px}.brand em{font-size:17px}
   .hc-pill .hc-new{display:none}
   #pathBtn{padding:0 10px;gap:6px}
@@ -551,19 +554,26 @@ body.booting .lbox i{animation:lbox 1.2s .2s var(--settle) both}
   :root{--gut:16px}
   .o-x{display:none}
   .brand{flex-direction:column;align-items:flex-start;gap:2px;font-size:10.5px;letter-spacing:.1em}
-  .brand em{font-size:16px;letter-spacing:.01em}
-  .em-pill{padding:0 10px}
+  .brand em{font-size:15px;letter-spacing:.01em}
+  .em-pill{padding:0 11px}
+  .order button{padding:0 7px}
+  .hd{gap:5px}
 }
 @media (max-width:379px){
   .hd{gap:4px}.hd-left{gap:6px}
-  .order button{padding:0 6px}
-  .brand em{font-size:15px}
-  .em-pill{padding:0 9px}
+  .order button{padding:0 4px}
+  .brand em{font-size:14px}
+  .em-pill{padding:0 10px}
   #pathBtn{padding:0 8px}
   .hc-pill{padding:0 4px}
 }
-@media (max-width:339px){
+@media (max-width:349px){
   .brand{display:none}
+}
+@media (min-width:861px) and (max-width:1060px){
+  .hc-pill .hc-new{display:none}
+  .em-pill{height:42px;padding:0 16px;gap:9px;font-size:13px}
+  .em-word{width:74px;height:16px;transform:translateY(3px)}
 }
 @media (max-width:860px) and (max-height:720px){
   :root{--slot-h:clamp(120px,24svh,170px)}
