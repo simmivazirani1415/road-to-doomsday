@@ -698,6 +698,7 @@ export function createArtifactStage(canvas, { reducedMotion = false } = {}) {
   const readyArt = (id) => { if (id == null) return null; const a = arts.get(id); return a && a.ready ? a : null; };
 
   /* ---------------- per frame ---------------- */
+  const heroPos = { x: 0, y: 0, s: 0 };
   function frame(dt, s) {
     if (dead || lost || !s || !P) return;
     dt = dt > 0 ? Math.min(dt, 0.1) : 0;
@@ -747,6 +748,7 @@ export function createArtifactStage(canvas, { reducedMotion = false } = {}) {
     const sc = +s.scale || Math.min(H * 0.46, W * 0.34);
     const oa = s.openAnchor, ox = oa ? +oa[0] : W * 0.5, oy = oa ? +oa[1] : H * 0.5; // where the viewer holds it
     const cx = ax + (ox - ax) * oe, cy = ay + (oy - ay) * oe, size = sc * (1 + 0.6 * oe);
+    heroPos.x = cx; heroPos.y = cy; heroPos.s = size; // read by the powers (CSS px)
     NDC[0] = size * COVER / W; NDC[1] = size * COVER / H; NDC[2] = cx / W * 2 - 1; NDC[3] = 1 - cy / H * 2;
     const ncx = NDC[2], ncy = NDC[3];
 
@@ -864,6 +866,7 @@ export function createArtifactStage(canvas, { reducedMotion = false } = {}) {
 
   return {
     load, frame, burst, resize, destroy,
+    get hero() { return heroPos; },
     get info() { return { backend: 'webgl2', particlesPerArtifact: NSAMP, motes: NMOTES, grid: GRID, dpr, buffer: bw + 'x' + bh, loaded: [...arts.values()].filter((a) => a.ready).map((a) => a.id) }; },
   };
 }

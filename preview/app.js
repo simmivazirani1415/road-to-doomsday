@@ -4,6 +4,7 @@
 import Lenis from 'lenis';
 import { TITLES, UNIVERSES, DOOM, RELEASE_ORDER, STORY_ORDER, byId, uniById, watchUrl } from './data.js';
 import { SYMBOLS, SYMBOL_NAMES } from './symbols.js';
+import { createPowers } from './powers.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -233,6 +234,19 @@ savePath();
 
 /* ---------------- artifact viewer: the 3D artifact comes forward; you turn it with the mouse or your hand ---------------- */
 const art = $('#art'); let artOpen = 0, artWant = 0;
+// artifact powers: the open artifact's power runs while the viewer is open (powers.js + powers/*.js)
+let unveilNow = 0, unveilWant = 0, powAte = null;
+const POW = createPowers({
+  art, cap: $('.art-cap'), reduced: REDUCED, stage, stageEl: $('#art3d'),
+  mobile: () => VW < 720 || VW < VH * .8,
+  hero: () => (stage?.hero ? { ...stage.hero } : { x: VW / 2, y: VH / 2, s: Math.min(VW, VH) * .5 }),
+  unveil: (v) => { unveilWant = v; body.classList.toggle('pow-unveil', v > .5); },
+  handsOn: () => !!hands,
+  notify: (i, t) => gpop(i, t),
+  color: () => colorOf(stopId()),
+  stations: () => order.map((id) => { const el = railEls[id], r = el.getBoundingClientRect(); return { id, el, x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2, color: colorOf(id), universe: byId[id].u }; }),
+  textBlocks: () => $$('.hd .brand, .hd .order, .stop .s-meta, #sTitle, .stop .s-happens, .stop .s-why, .stop .s-cast, .stop .s-acts, .finale > *, .art-cap .kicker, #artName, #artNote').filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }),
+});
 function openArt(id = curId) {
   const t = byId[id]; art.style.setProperty('--c', colorOf(id));
   $('#artKick').textContent = `Legacy artifact · ${t.t} (${t.y})`;
@@ -242,13 +256,14 @@ function openArt(id = curId) {
   art.hidden = false; art.classList.remove('in'); void art.offsetWidth; art.classList.add('in'); $('#artClose').focus({ preventScroll: true });
   if (SLOT) { const top = $('.art-cap').getBoundingClientRect().top; SLOT.open = [VW / 2, Math.max(VH * .2, top / 2 + 18)]; } // phones: float above the caption
   artWant = 1; body.classList.add('art-open'); stage?.burst(); fx?.burst(colorOf(id)); lenis.stop();
+  POW.open(id);
 }
-function closeArt() { if (art.hidden) return; art.hidden = true; artWant = 0; body.classList.remove('art-open'); lenis.start(); }
+function closeArt() { if (art.hidden) return; POW.close(); art.hidden = true; artWant = 0; body.classList.remove('art-open'); lenis.start(); }
 $('#artBtn').addEventListener('click', () => openArt());
 $('#slotHit').addEventListener('click', () => openArt());
 const heroCap = $('#heroCap'); heroCap.addEventListener('click', () => openArt());
 $('#artClose').addEventListener('click', closeArt);
-art.addEventListener('click', (e) => { if (e.target === art) closeArt(); });
+art.addEventListener('click', (e) => { if (e.target === art && !POW.active) closeArt(); }); // with a power, the backdrop is its canvas
 
 /* ---------------- order toggle ---------------- */
 $$('.order button').forEach((b) => b.addEventListener('click', () => setOrder(b.dataset.order)));
@@ -307,7 +322,7 @@ function handsOff() {
   hands.stop(); hands = null; handsBtn.setAttribute('aria-pressed', 'false'); cursor.className = 'hand-cursor';
   $('#cam').classList.remove('on'); handsBtn.querySelector('.lbl').textContent = 'Hand control';
   body.classList.remove('hands-on', 'hand-seen'); coachEnd(); stroke(null); fit(); seenOnce = false;
-  $$('.st.hot').forEach((x) => x.classList.remove('hot'));
+  $$('.st.hot').forEach((x) => x.classList.remove('hot')); POW.hand(null); if (POW.active) POW.refreshUI();
 }
 const pressable = (x, y) => document.elementFromPoint(x, y)?.closest('button:not(#handsBtn),#brand');
 const stopId = () => order[clamp(here(), 0, N - 1)];
@@ -332,6 +347,7 @@ function tipNow(size) {
 const HANDS = {
   // pinch: tap whatever the green dot is on (a button, the artifact, a station), else the next stop
   onPinch(x, y) {
+    if (powAte === 'pinch') { powAte = null; return; }
     const el = pressable(x, y); if (el) { el.click(); return; }
     if (!art.hidden) return;
     if (onHero(x, y)) { openArt(stopId()); return; }
@@ -340,6 +356,7 @@ const HANDS = {
   },
   // swipe: left = next, right = previous (the line moves the way your hand does). In the viewer the hand turns the artifact instead.
   onSwipe(dir) {
+    if (powAte === 'swipe') { powAte = null; return; }
     if (!art.hidden) return;
     const k = here();
     if (dir < 0) go(k < 0 ? 0 : k + 1); else if (k <= 0) { if (f >= -.5) toIntro(); } else go(k - 1);
@@ -349,11 +366,13 @@ const HANDS = {
   },
   // fist: back. Returning false stops the hold from repeating (viewer closed, or nothing further back)
   onBack() {
+    if (powAte === 'back') { powAte = null; return true; } // a power used the fist; holding it still closes the viewer
     if (!art.hidden) { closeArt(); return false; }
     const k = here(); if (k <= 0) { if (f >= -.5) toIntro(); return false; }
     go(k - 1); return true;
   },
   onThumb() {
+    if (powAte === 'thumb') { powAte = null; return; }
     if (f < -.5) return; const id = stopId();
     if (id === 'doom') toast('Doomsday is where every path ends.');
     else if (path.has(id)) toast(`${byId[id].t} is already in your path.`);
@@ -376,8 +395,12 @@ const HANDS = {
     if (p && coach && COACH[coach.i].g === 'hand') coachHit();
   },
   onStroke: stroke,
+  onHand(h) { POW.hand(h); },          // the live hand, every camera frame (powers read it)
+  onGesture(ev) { if (POW.active) POW.event(ev); }, // power moves: snap, wave, throw, push, clench, spread, thwip
   onSize(sz) { tipNow(sz); },
   onFire(type, ev) {
+    powAte = null;
+    if (POW.active && ['pinch', 'swipe', 'back', 'thumb', 'palm'].includes(type) && POW.event({ ...(ev || {}), type })) { powAte = type; return; }
     const g = { pinch: 'pinch', swipe: 'swipe', back: 'fist', thumb: 'thumb' }[type]; if (!g || (g === 'swipe' && !art.hidden)) return; // the viewer ignores swipes
     legend.querySelector(`[data-g~="${g}"]`)?.classList.add('done');
     if (type === 'swipe') { if (art.hidden) gpop('👋', ev?.dir < 0 ? 'Next' : 'Back'); }
@@ -443,6 +466,7 @@ async function handsOn() {
   try {
     const mod = await import('./hands.js');
     hands = await mod.startHands({ video: $('#video'), canvas: $('#camCanvas'), label: $('#gestureName'), ...HANDS });
+    if (POW.active) POW.refreshUI();
     handsBtn.setAttribute('aria-pressed', 'true'); handsBtn.querySelector('.lbl').textContent = 'Hands on';
     $('#cam').classList.add('on'); body.classList.add('hands-on'); legendRows.forEach((r) => r.classList.remove('done'));
     fitDesk(); fit(); tipNow();
@@ -495,10 +519,12 @@ function frame(now) {
   const speed = clamp(vel / 2.5, -1, 1), doom = Math.pow(sstep(N - 7, N - 1, fc), 1.2);
   const c1 = hexRgb(colorOf(order[lo])), c2 = hexRgb(colorOf(order[Math.min(N - 1, lo + 1)]));
   fx?.frame(dt, { f: fc, speed, color: c1, color2: c2, mix: frac, doom, active: !intro, clip: shown ? ca : 0 });
-  world?.frame(dt, { f, speed, active: !intro, pointer, clip: shown ? ca : 0, focus: artOpen, hideCur: stage ? 1 : 0 });
+  unveilNow += (unveilWant - unveilNow) * (1 - Math.pow(REDUCED ? 0 : .02, dt));
+  world?.frame(dt, { f, speed, active: !intro, pointer, clip: shown ? ca : 0, focus: artOpen * (1 - unveilNow), hideCur: stage ? 1 : 0 });
   stage?.frame(dt, { a: order[lo], b: order[Math.min(N - 1, lo + 1)], mix: frac, dir: vel < -.02 ? -1 : 1, pointer, open: artOpen, color: hexRgb(colorOf(order[k])), active: !intro,
     ...(SLOT && order[k] !== 'doom' ? { anchor: [SLOT.x, SLOT.y], scale: SLOT.s, openAnchor: SLOT.open } : deskC ? { anchor: [deskC.x, deskC.y], scale: deskC.s } : {}) });
 
+  POW.frame(dt);
   if (deskC) { heroCap.style.transform = `translate3d(${deskC.x.toFixed(1)}px,${(deskC.y + deskC.s * .5).toFixed(1)}px,0) translateX(-50%)`; heroCap.classList.toggle('off', intro || artOpen > .05 || dist > .28 || !!hands); }
   // hover a station in the 3D world
   if (world && pickXY && now - pickT > 90) { pickT = now; const h = artOpen < .05 ? world.pick(pickXY[0], pickXY[1]) || (onHero(pickXY[0], pickXY[1]) ? 'hero' : null) : null; if (h !== hoverId) { hoverId = h; body.classList.toggle('pick', !!h); } }
@@ -510,4 +536,5 @@ measure();
 addEventListener('resize', () => { measure(); fit(); fx?.resize(); world?.resize(); stage?.resize(); });
 setIndex(0);
 requestAnimationFrame(frame);
-window.RTD5 = { go, setOrder, openArt, closeArt, get f() { return f; }, get order() { return order; }, get desk() { return deskC; }, hands: HANDS, world, stage };
+window.RTD5 = { go, setOrder, openArt, closeArt, get f() { return f; }, get order() { return order; }, get desk() { return deskC; }, hands: HANDS, world, stage,
+  pow: POW.debug, powOpen(id) { closeArt(); go(order.indexOf(id), { immediate: true }); setTimeout(() => openArt(id), 60); } };

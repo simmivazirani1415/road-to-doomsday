@@ -590,3 +590,40 @@ body.booting .lbox i{animation:lbox 1.2s .2s var(--settle) both}
   .art-sym svg *{animation:none;stroke-dashoffset:0}
   .stop{transform:none}.stop.arrive .s-sym .wave{animation:none}
 }
+
+/* ---------- artifact powers (powers.js, powers/*.js) ---------- */
+/* effect layers: 'over' sits above the artifact and the viewer, below the hand panel; 'under' sits between the page and the viewer */
+.pow-layer{position:fixed;inset:0;z-index:62;pointer-events:none;overflow:hidden}
+.pow-layer.pow-under{z-index:59}
+.pow-cv,.pow-dom{position:absolute;inset:0;width:100%;height:100%}
+.pow-flash{position:absolute;inset:0;opacity:0;mix-blend-mode:screen}
+.pow-say{position:absolute;left:50%;top:14%;margin:0;max-width:92vw;text-align:center;font-family:var(--serif);font-weight:900;font-size:clamp(30px,4.8vw,68px);line-height:.95;text-transform:uppercase;letter-spacing:.01em;color:#fff;text-shadow:0 2px 30px rgb(0 0 0/.92),0 0 60px rgb(61 255 138/.22);opacity:0;transform:translate(-50%,12px);transition:opacity .5s,transform .8s var(--settle)}
+.pow-say.on{opacity:1;transform:translate(-50%,0)}
+/* screen shake: the page moves, the power layers stay put */
+#fx,#world,#art3d,.stop,.finale,.rail,.hd,.art-cap,.art-slot{translate:var(--sx,0px) var(--sy,0px)}
+/* unveil: a power that acts on the page clears the viewer's dark blur */
+.art{transition:background .6s,backdrop-filter .6s,-webkit-backdrop-filter .6s}
+body.pow-unveil .art{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+body.pow-unveil #world{opacity:1}
+/* the power panel in the viewer caption */
+.pow{margin:16px 0 14px;padding-top:14px;border-top:1px solid rgb(255 255 255/.1)}
+.pow-hd{display:flex;align-items:baseline;gap:10px}
+.pow-k{font:600 10px/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--doom)}
+.pow-name{font-family:var(--serif);font-weight:900;font-size:25px;line-height:1;text-transform:uppercase;letter-spacing:.01em;color:#fff}
+.pow-hint{margin:7px 0 0;font-size:14.5px;line-height:1.4;color:var(--ink)}
+.pow-row{display:flex;align-items:center;gap:8px;margin-top:12px}
+.pow-acts{display:flex;flex-wrap:wrap;gap:8px}
+.pow-go{min-height:42px;box-shadow:0 0 0 1px rgb(61 255 138/.35),0 0 24px -6px rgb(61 255 138/.6)}
+.pow-snd{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:999px;border:1px solid rgb(255 255 255/.2);background:rgb(0 0 0/.35);color:#fff;cursor:pointer;transition:border-color .2s}
+.pow-snd:hover{border-color:#fff}
+.pow-snd svg{width:20px;height:20px}
+.pow-snd .x{opacity:0}.pow-snd.off .x{opacity:1}.pow-snd.off .w{opacity:0}.pow-snd.off{color:var(--ink-2)}
+@media (max-width:860px){
+  .pow{margin:10px 0 10px;padding-top:10px}
+  .pow-name{font-size:20px}
+  .pow-hint{font-size:13px}
+  .pow-row{margin-top:9px}
+}
+body.pow-unveil .art-cap{background:linear-gradient(90deg,rgb(var(--bg-rgb)/.95),rgb(var(--bg-rgb)/.8));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.art-cap{transition:opacity .45s}
+body.pow-cine .art-cap{opacity:0;pointer-events:none}
