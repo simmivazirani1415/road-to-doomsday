@@ -7,7 +7,7 @@
 // The module API is documented in powers/CONTRACT.md. Nothing here runs until a viewer with a power opens.
 
 export const REG = { sm: ['spider'], av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], xm: ['cerebro'], wi: ['watcher'] };
-const VER = '1797481089';
+const VER = '1797481320';
 const HAND_FRESH = 300;        // ms a hand frame stays "current"
 const POINTER_IDLE = 4000;     // ms after the last pointer move that the pointer still counts as the input
 const FLASH_MAX = 3;           // flashes per second, at most (photosensitive safety)
@@ -43,7 +43,8 @@ export function createPowers(app) {
   /* names listed in SFX_FILES load from media/sfx/<name>.mp3; everything else is designed in code (powers/sfx-synth.js) */
   // recorded sounds (CC0, OpenGameArt "100 CC0 SFX" packs) or your own licensed files: name -> file in media/sfx/.
   // Anything not listed, or a file the browser can't decode, falls back to the synthesized version.
-  const SFX_FILES = new Map([['thunder', 'thunder.ogg'], ['impact', 'impact.ogg'], ['whoosh', 'whoosh.ogg'], ['slash', 'slash.ogg'], ['katana-swish', 'katana-swish.ogg'], ['snikt', 'snikt.ogg'], ['portal-open', 'portal-open.wav']]);
+  const SFX_FILES = new Map([['thunder', 'thunder.ogg'], ['whoosh', 'whoosh.ogg'], ['slash', 'slash.ogg'], ['katana-swish', 'katana-swish.ogg'], ['snikt', 'snikt.ogg'], ['impact', 'impact.mp3'], ['doom-surge', 'doom-surge.mp3'], ['portal-open', 'portal-open.mp3'], ['cerebro-swell', 'cerebro-swell.mp3'], ['shimmer', 'shimmer.mp3'], ['spider-sense', 'spider-sense.mp3'], ['cube-hum', 'cube-hum.mp3'], ['crackle', 'crackle.mp3'], ['watcher-drone', 'watcher-drone.mp3']]);
+  const SYNTH_ON = false; // only real recordings play; names without one stay silent
   let synthMod = null;
   const synthLib = () => (synthMod ||= import(`./powers/sfx-synth.js?v=${VER}`).catch(() => null));
   // recorded files: bring peaks to -1 dBFS so hot recordings never clip
@@ -51,7 +52,7 @@ export function createPowers(app) {
     if (pk > .89) { const g = .89 / pk; for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= g; } } return buf; }
   function loadSfx(name) {
     if (buffers.has(name)) return buffers.get(name);
-    const viaSynth = () => synthLib().then((m) => (m && audio() ? m.synth(name, ac.sampleRate) : null)).catch(() => null);
+    const viaSynth = () => !SYNTH_ON ? Promise.resolve(null) : synthLib().then((m) => (m && audio() ? m.synth(name, ac.sampleRate) : null)).catch(() => null);
     const p = SFX_FILES.has(name)
       ? fetch(`./media/sfx/${SFX_FILES.get(name)}`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b && audio() ? ac.decodeAudioData(b) : null)).then(norm).catch(() => null).then((buf) => buf || viaSynth())
       : viaSynth();
