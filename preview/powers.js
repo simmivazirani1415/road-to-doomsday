@@ -7,7 +7,7 @@
 // The module API is documented in powers/CONTRACT.md. Nothing here runs until a viewer with a power opens.
 
 export const REG = { sm: ['spider'], av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], lo: ['logan'], xm: ['cerebro'] };
-const VER = '1797480629';
+const VER = '1797480705';
 const HAND_FRESH = 300;        // ms a hand frame stays "current"
 const POINTER_IDLE = 4000;     // ms after the last pointer move that the pointer still counts as the input
 const FLASH_MAX = 3;           // flashes per second, at most (photosensitive safety)
@@ -46,11 +46,14 @@ export function createPowers(app) {
   const SFX_FILES = new Map([['thunder', 'thunder.ogg'], ['impact', 'impact.ogg'], ['whoosh', 'whoosh.ogg'], ['slash', 'slash.ogg'], ['katana-swish', 'katana-swish.ogg'], ['snikt', 'snikt.ogg'], ['portal-open', 'portal-open.wav']]);
   let synthMod = null;
   const synthLib = () => (synthMod ||= import(`./powers/sfx-synth.js?v=${VER}`).catch(() => null));
+  // recorded files: bring peaks to -1 dBFS so hot recordings never clip
+  function norm(buf) { if (!buf) return buf; let pk = 0; for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) { const v = d[i] < 0 ? -d[i] : d[i]; if (v > pk) pk = v; } }
+    if (pk > .89) { const g = .89 / pk; for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= g; } } return buf; }
   function loadSfx(name) {
     if (buffers.has(name)) return buffers.get(name);
     const viaSynth = () => synthLib().then((m) => (m && audio() ? m.synth(name, ac.sampleRate) : null)).catch(() => null);
     const p = SFX_FILES.has(name)
-      ? fetch(`./media/sfx/${SFX_FILES.get(name)}`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b && audio() ? ac.decodeAudioData(b) : null)).catch(() => null).then((buf) => buf || viaSynth())
+      ? fetch(`./media/sfx/${SFX_FILES.get(name)}`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b && audio() ? ac.decodeAudioData(b) : null)).then(norm).catch(() => null).then((buf) => buf || viaSynth())
       : viaSynth();
     buffers.set(name, p); return p;
   }
