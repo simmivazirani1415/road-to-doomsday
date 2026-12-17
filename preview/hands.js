@@ -7,6 +7,8 @@
 //   fist (hold)           -> back: closes the viewer, else one stop back; keep holding to keep going back
 //   open palm (hold)      -> open the artifact viewer
 //   thumbs up (hold)      -> add this stop to your path
+// Power moves for the artifact viewer, passed to cb.onGesture(ev) for the page to use as it likes: snap, wave, throw,
+// push / pull, clench / spread, thwip (web-shooter sign). cb.onHand(h) streams the live hand every frame (see stream()).
 // Served from this site (vendor/mediapipe) so it works anywhere the page does; the CDN is only a fallback.
 //
 // Recognition lives in GestureEngine: a pure state machine (landmarks + timestamp in, events + cursor out),
@@ -44,6 +46,55 @@ export const CFG = {
   drag: { minCutoff: 1.2, beta: .01, dCutoff: 1.0 },  // One Euro filter for the grab offset (screen px)
   predict: 20,                             // ms the display may extrapolate the cursor between camera frames
   margin: { l: .08, r: .08, t: .06, b: .2 }, // camera edges you need not reach: the screen maps to the inner box
+
+  // ---- power moves: extra events for the artifact viewer (snap, wave, throw, push/pull, clench/spread, thwip).
+  // They never change the moves above; the page decides what each one does. A missed move is better than a false one.
+  // Finger extension is a reach ratio: fingertip vs middle joint distance from the wrist (~1.3 straight, < 1 curled).
+  // Distances hold up far better than joint angles under landmark noise. ext 0..1 maps extLo..extHi.
+  extLo: .72, extHi: 1.3,
+  // snap: the thumb pad on the MIDDLE fingertip (nearer it than to the index tip by snapNearer palms), the middle finger
+  // reaching out (tip snapReach palms from the wrist, so not a fist), the hand steady, held snapHold ms. Then the middle finger
+  // flicks into the palm. A real snap takes 30-70 ms, one or two camera frames, so the release is judged against the last
+  // contact frame, never frame to frame. Clean: within snapWin the gap grows snapJump and the middle tip's reach drops
+  // snapDrop. Forgiving: within snapLoose the gap grows snapLooseJump to at least snapOut and the middle ends curled
+  // (reach <= snapCurl). A middle finger that straightens instead (a thumb-middle pinch let go) is never a snap.
+  snapOn: .3, snapNearer: .08, snapReach: .82, snapHold: 60, snapGrace: 100, snapStill: .05, snapWin: 150, snapJump: .3, snapDrop: .2,
+  snapLoose: 160, snapLooseJump: .2, snapOut: .45, snapCurl: .78, snapCool: 600,
+  snapEatFist: 400,                        // the hand closes after a snap: a fist that starts within this is not "back"
+  snapPendMax: 1000,                       // a pinch tap held back while a snap may still follow is dropped if older than this
+  // wave: an open hand (waveFingers extended) swinging side to side. A turn counts once the hand has come back waveSwing
+  // palms from its furthest point. waveTurns turns, all within waveWin of the first swing's start, no half-swing longer than
+  // waveHalf, sideways (|dx| >= waveRatio |dy|), the smallest swing at least waveAmp of the largest. A pause (waveDwell ms
+  // under waveRest palms/s) ends it: that is a swipe and its return. Re-arms after waveRestRearm ms of rest or waveRearm ms.
+  waveFingers: 3, waveSwing: .35, waveTurns: 2, waveWin: 1600, waveHalf: 700, waveRatio: .8, waveAmp: .3,
+  waveRest: .6, waveDwell: 200, waveRestRearm: 400, waveRearm: 1200,
+  // throw: one fast stroke of the palm, any direction, any hand shape but pointing, pinching or the web sign. It counts at
+  // release (speed under throwEnd x its peak) if it peaked over throwPeak palms/s and covered throwLen palms in the last
+  // throwMs, then fires throwConfirm ms later unless the hand swings straight back (over throwBack x the peak: a wave).
+  // A stroke that starts right after a fast stroke the other way (over throwRebound x its peak) is a wave's swing too.
+  throwStart: 2, throwPeak: 3.5, throwLen: .7, throwMs: 350, throwEnd: .45, throwConfirm: 100, throwBack: .45, throwRebound: .6,
+  throwCool: 500, throwAfterPinch: 400,
+  // after a throw, the hand coming back toward where it started is the return, not a throw: it only counts once it ends
+  // throwPast palms beyond that start. The rule lifts once the hand rests there throwHomeRest ms (or after throwHomeMs).
+  throwPast: .5, throwHomeRest: 300, throwHomeMs: 8000,
+  // push / pull: the open palm moving toward / away from the camera. Palm size grows (shrinks) by pushGrow within pushMs
+  // on two frames running, with at least pushOpen of the frames open, and the palm staying within pushSide palms sideways
+  // once the perspective drift of a nearing hand is taken out. strength 0..1 = growth rate / pushRate (per second).
+  // The way back (a pull after a push) is the hand returning unless it ends pushPast beyond the starting size.
+  pushGrow: 1.18, pushMs: 300, sizeMs: 50, pushOpen: .75, pushSide: .5, pushRate: 2, pushCool: 600, pushPast: .07, pushHomeRest: 300, pushEntry: 300,
+  // clench / spread: open hand <-> fist within gripMs (last frame of one to first frame of the other). The old pose must have
+  // lasted 2 frames and the new one must hold 2 frames, so a single misread frame never counts. Open: mean finger extension
+  // >= gripOpen with 3+ fingers out (a relaxed open hand counts; the web sign does not). Bunched fingertips (all within bunch
+  // palms of the thumb tip) also count as closed for spread. Eased motion crosses the poses fast even when slow overall, so
+  // the fingers must also move: mean extension changing at gripRate per second (over ~60 ms) somewhere in the move.
+  gripMs: 300, gripCool: 300, gripOpen: .55, gripRate: 3, bunch: .45,
+  // thwip (web-shooter sign): index + pinky out (reach >= thwipOut), middle + ring curled (<= thwipIn), thumb free; two frames
+  // to form, then it holds through looser readings. Fires once held thwipHold ms, then on each quick flick while held:
+  // palm speed over thwipFlick palms/s or palm size up thwipGrow within thwipGrowMs. Re-arms under thwipRearm palms/s.
+  thwipOut: 1.15, thwipIn: .92, thwipKeepOut: 1.05, thwipKeepIn: 1.0, thwipHold: 120, thwipCool: 350, thwipFlick: 2.5, thwipRearm: 1.2,
+  thwipGrow: 1.08, thwipGrowMs: 150,
+  // the live hand stream (onHand): palm centre One Euro (screen px); smoothing of velocity, finger extension, palm size (ms)
+  handEuro: { minCutoff: 1.5, beta: .02, dCutoff: 1.0 }, handV: 60, handExt: 40, handSize: 80,
 };
 
 // One Euro filter (Casiez et al. 2012): heavy smoothing when still, light when moving. Real timestamps.
@@ -81,21 +132,47 @@ export function features(lm, aspect = 4 / 3, cfg = CFG, wl = null) {
   const tUp = P[2][1] - P[4][1], tSide = Math.abs(P[4][0] - P[2][0]);
   const thumbUp = cosv(v3(Q, 2, 3), v3(Q, 3, 4)) > .4 && tUp > .3 * palm && tUp > tSide * .8 && P[4][1] < P[5][1] - .25 * palm;
   const c = [0, 0]; PALM.forEach((i) => { c[0] += P[i][0] / 5; c[1] += P[i][1] / 5; });
-  return { ext, curl, nExt, nCurl, flat, thumbUp, palm, idxReach: d(P, 8, 0), gap: d(P, 4, 8, cfg.pinchZ), c, tip: lm[8] };
+  // ---- for the power moves. rho: fingertip vs middle joint distance from the wrist (~1.3 straight, < 1 curled).
+  const rho = FING.map(([, p, t]) => d(Q, t, 0, .5) / (d(Q, p, 0, .5) || 1e-9));
+  const s = rho.map((v) => clamp01((v - cfg.extLo) / (cfg.extHi - cfg.extLo)));
+  // image z is noisy: half weight (as for the pinch gap); world landmarks are true 3D
+  const zw = Q === P ? .5 : 1, vz = (a, b) => [Q[b][0] - Q[a][0], Q[b][1] - Q[a][1], (Q[b][2] - Q[a][2]) * zw];
+  const tb = (cosv(vz(1, 2), vz(2, 3)) + cosv(vz(2, 3), vz(3, 4))) / 2; // thumb: mean cosine of its two joints
+  let sp = 0; for (let i = 0; i < 3; i++) { // spread: angle between neighbouring fingers, counted only as far as both are straight
+    const a = Math.acos(Math.max(-1, Math.min(1, cosv(vz(FING[i][0], FING[i][2]), vz(FING[i + 1][0], FING[i + 1][2])))));
+    sp += a * Math.min(s[i], s[i + 1]) / 3;
+  }
+  let wx = 0; for (const i of WAVEPTS) wx += P[i][0] / 8; // wave point: knuckles + fingertips, so a wave from the wrist counts too
+  let bunch = 0; for (const i of [8, 12, 16, 20]) bunch = Math.max(bunch, d(P, i, 4, .5) / palm);
+  // palm size for push / pull: as palm, with the noisy image z at half weight (a still hand's size then holds within ~2%)
+  const ps = (d(P, 0, 5, .5) + d(P, 0, 9, .5) + d(P, 0, 13, .5) + d(P, 0, 17, .5) + d(P, 5, 17, .5) * 1.27) / 5 || 1e-3;
+  return { ext, curl, nExt, nCurl, flat, thumbUp, palm, idxReach: d(P, 8, 0), gap: d(P, 4, 8, cfg.pinchZ), c, tip: lm[8],
+    rho, s: [clamp01((tb - .3) / .65), ...s], spread: clamp01((sp * 180 / Math.PI - 4) / 16), wx, bunch, ps,
+    m: d(P, 4, 12, cfg.pinchZ) / palm, gi: d(P, 4, 8, cfg.pinchZ) / palm, midR: d(P, 12, 0, .5) / palm,
+    mc: [(P[4][0] + P[12][0]) / 2, (P[4][1] + P[12][1]) / 2], idir: [P[8][0] - P[5][0], P[8][1] - P[5][1]], hdir: [P[9][0] - P[0][0], P[9][1] - P[0][1]] };
 }
+const WAVEPTS = [5, 9, 13, 17, 8, 12, 16, 20];
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 export class GestureEngine {
   constructor(cfg = {}) {
     this.cfg = { ...CFG, ...cfg, euro: { ...CFG.euro, ...cfg.euro }, drag: { ...CFG.drag, ...cfg.drag }, margin: { ...CFG.margin, ...cfg.margin } };
     this.fx = new OneEuro(this.cfg.euro); this.fy = new OneEuro(this.cfg.euro); this.gx = new OneEuro(this.cfg.drag); this.gy = new OneEuro(this.cfg.drag);
-    this.t = 0; this.aspect = 4 / 3; this.lastPinch = this.pinchEnd = this.lastSwipe = -1e9; this.swipeDir = 0; this.gone = null; this.home = null; this.homeRest = 0; this.reset();
+    this.hx = new OneEuro(this.cfg.handEuro); this.hy = new OneEuro(this.cfg.handEuro);
+    this.t = 0; this.aspect = 4 / 3; this.W = 1280; this.H = 800; this.lastPinch = this.pinchEnd = this.lastSwipe = -1e9; this.swipeDir = 0; this.gone = null; this.home = null; this.homeRest = 0;
+    // power-move cooldowns and "returning hand" memories outlive a lost hand, like the swipe's
+    this.lastSnap = this.snapT = this.lastThrow = this.lastPush = this.lastThwip = this.lastGrip = -1e9; this.thHome = null; this.pushHome = null; this.pend = null;
+    this.reset();
   }
   reset() { // hand gone: forget everything but the cooldowns (an open grab is ended by update())
     Object.assign(this, { hand: false, lost: 0, seen: 0, palm: 0, cPrev: null, speed: 0, gapPrev: null, gapVel: 0, fastT: -1e9,
       pinched: false, below: 0, above: 0, trail: [], hist: [], chist: [], hold: {}, cur: null, pose: null, lock: null, freeze: false,
       grab: null, prog: 0, holdKey: null, close: 0, fist: { on: false, start: 0, last: 0, next: 0, stop: false }, swipeShow: -1e9, stroke: null });
-    this.fx.reset(); this.fy.reset(); this.gx.reset(); this.gy.reset();
+    // power moves: motion history (palm centre, wave point, size, velocity), and one small state per move
+    Object.assign(this, { mh: [], vel: [0, 0], sn: { acc: 0, lastT: -1e9, armed: false, m: 0, r: 0, x: 0, y: 0 }, wv: { q: null, rest: 0, off: 0, armed: true, fired: -1e9 },
+      th: null, thPend: null, pushN: 0, gr: { cls: null, n: 0, start: 0, prev: null, prevN: 0, prevEnd: -1e9 },
+      tw: { n: 0, on: false, off: 0, acc: 0, done: false, armed: false }, hs: null });
+    this.fx.reset(); this.fy.reset(); this.gx.reset(); this.gy.reset(); this.hx.reset(); this.hy.reset();
   }
   held(key, on, ms, dt) { // accumulate time in a pose; short flickers pause instead of resetting; fires once per hold
     const h = this.hold[key] || (this.hold[key] = { acc: 0, off: 0, done: false });
@@ -122,8 +199,9 @@ export class GestureEngine {
   // a palm-centre offset (image units, aspect-scaled) as screen px, mirrored like the cursor
   toScreen(c, W, H) { const M = this.cfg.margin; return [-c[0] / this.aspect / (1 - M.l - M.r) * W, c[1] / (1 - M.t - M.b) * H]; }
   // lm: 21 landmarks or null; t: ms; W,H: screen px; aspect: video w/h; score: handedness confidence; wl: world landmarks
+  // out.h: the live hand (see stream()) when this frame had one; null once, on the frame the hand is given up for lost
   update(lm, t, { W = 1280, H = 800, aspect = 4 / 3, score = 1, wl = null } = {}) {
-    const C = this.cfg, dt = Math.min(100, Math.max(0, t - (this.t || t))); this.t = t; this.aspect = aspect;
+    const C = this.cfg, dt = Math.min(100, Math.max(0, t - (this.t || t))); this.t = t; this.aspect = aspect; this.W = W; this.H = H;
     const out = { events: [], pose: this.pose, prog: this.prog, hold: this.holdKey, pinching: this.pinched, dragging: !!this.grab?.on, closeness: this.close, hand: this.hand, size: this.palm };
     if (!lm || score < C.minScore) { // dropped frame: keep the last state, and only give up after lostGrace
       // a stroke under way when the hand blurs out or leaves the camera's view still counts (common with a phone held close)
@@ -132,9 +210,11 @@ export class GestureEngine {
         if (S && !S.fired && l && t - S.lastFast < 160 && S.peak >= C.swipePeak * .8 && S.len >= this.swipeThr() * .45 && S.ok) { this.trySwipe(-S.dir, t, out, l.x, S.o.x); S.fired = true; }
         if (l) this.gone = { t, x: l.x, y: l.y, fired: !!(S && S.fired) || t - this.lastSwipe < 200 };
         this.stroke = null;
+        this.throwLost(t, out);
       }
       this.lost += dt;
-      if (this.hand && this.lost > C.lostGrace) { if (this.grab?.on) out.events.push({ type: 'grabend', dx: this.grab.dx, dy: this.grab.dy }); this.reset(); }
+      this.flushTap(t, out);
+      if (this.hand && this.lost > C.lostGrace) { if (this.grab?.on) out.events.push({ type: 'grabend', dx: this.grab.dx, dy: this.grab.dy }); this.reset(); out.h = null; }
       if (!this.hand) Object.assign(out, { hand: false, pose: null, prog: 0, hold: null, pinching: false, dragging: false, closeness: 0 });
       return out;
     }
@@ -155,12 +235,15 @@ export class GestureEngine {
     this.cPrev = F.c;
     this.flat = first ? F.flat : this.flat + (F.flat - this.flat) * (1 - Math.exp(-dt / 100));
     this.chist.push({ t, x: F.c[0], y: F.c[1] }); while (t - this.chist[0].t > 400) this.chist.shift();
+    this.motion(F, t, first);
+    // the snap runs before the pose and the pinch: its set pose is not a fist, and a snap eats the pinch of the same contact
+    const snapSet = this.snapStep(F, t, dt, out);
 
     // ---- pose
     const idxOut = F.idxReach > palm * C.idxOut;
     const r = idxOut ? F.gap / palm : 9;
     const fistish = !idxOut && F.nCurl >= 3 && F.nExt === 0;
-    const isThumb = fistish && F.thumbUp, isFist = fistish && !F.thumbUp;
+    const isThumb = fistish && F.thumbUp, isFist = fistish && !F.thumbUp && !snapSet;
     const open = F.nExt >= 4 && r > C.pinchArm; // thumb away from the index: a hand closing into a pinch is not a palm
 
     // cursor: index tip, mirrored, inner camera box mapped to the screen, One Euro filtered.
@@ -193,7 +276,10 @@ export class GestureEngine {
       if (this.above >= C.releaseConfirm) {
         // after a drag the hand usually travels back: treat the drag like a swipe so its return stroke is swallowed
         if (g.on) { out.events.push({ type: 'grabend', dx: g.dx, dy: g.dy }); if (Math.abs(g.dx) > Math.abs(g.dy)) { this.swipeDir = g.dx < 0 ? -1 : 1; this.lastSwipe = t; } }
-        else if (t - g.at < C.tapMaxMs) out.events.push({ type: 'pinch', x: this.lock.x, y: this.lock.y });
+        else if (t - g.at < C.tapMaxMs && !g.eaten) { // eaten: a snap fired from this contact
+          const ev = { type: 'pinch', x: this.lock.x, y: this.lock.y };
+          if (this.snapLive(t)) this.pend = { ev, t }; else out.events.push(ev); // a snap may still follow: hold the tap back
+        }
         this.pinched = false; this.lock = null; this.grab = null; this.pinchEnd = t;
       }
     }
@@ -244,7 +330,7 @@ export class GestureEngine {
     // camera frames neither pause nor reset it; it only resets once the fist has been open for poseGrace.
     const fs = this.fist;
     if (isFist && !this.pinched) {
-      if (!fs.on || t - fs.last > C.lostGrace) Object.assign(fs, { on: true, start: t, next: t + C.fistFirst, stop: false });
+      if (!fs.on || t - fs.last > C.lostGrace) Object.assign(fs, { on: true, start: t, next: t + C.fistFirst, stop: t - this.snapT < C.snapEatFist });
       fs.last = t;
       if (!fs.stop && t >= fs.next) { out.events.push({ type: 'back' }); fs.next = t + C.fistRepeat; }
     } else if (fs.on && t - fs.last > C.poseGrace) fs.on = false;
@@ -263,14 +349,25 @@ export class GestureEngine {
     const thumbP = this.held('thumb', isThumb && !this.pinched, C.thumbHold, dt);
     if (thumbP === 2) out.events.push({ type: 'thumb' });
 
+    // ---- power moves: after the moves above, whose state they read but never change (a snap's eaten pinch/fist aside)
+    this.thwipStep(F, t, dt, out);
+    this.throwStep(F, t, dt, out);
+    this.waveStep(F, t, dt, out);
+    this.pushStep(F, t, dt, out);
+    this.gripStep(F, t, out, isFist, r > C.pinchArm && F.nExt >= 3 && (F.s[1] + F.s[2] + F.s[3] + F.s[4]) / 4 >= C.gripOpen);
+    this.flushTap(t, out);
+
     // ---- what the UI shows
     const P = { fist: fistProg, palm: palmP === 2 ? 1 : palmP, thumb: thumbP === 2 ? 1 : thumbP };
     const key = Object.keys(P).reduce((a, b) => (P[b] > P[a] ? b : a));
     out.prog = P[key]; out.hold = out.prog > 0 ? key : null;
-    let name = this.grab?.on ? 'drag' : this.pinched || r < C.pinchOn ? 'pinch' : isThumb ? 'thumb' : isFist ? 'fist'
-      : open ? 'palm' : F.ext[0] && F.nExt === 1 ? 'point' : 'hand';
+    // the web sign outranks point: it holds through a pinky misread for a frame, so the two never swap back and forth
+    const base = this.pinched || r < C.pinchOn ? 'pinch' : isThumb ? 'thumb' : isFist ? 'fist'
+      : open ? 'palm' : this.tw.on ? 'thwip' : F.ext[0] && F.nExt === 1 ? 'point' : 'hand';
+    let name = this.grab?.on ? 'drag' : base;
     if (t - this.swipeShow < 350) name = 'swipe';
     this.pose = out.pose = name; this.prog = out.prog; this.holdKey = out.hold; this.close = out.closeness;
+    out.h = this.stream(lm, F, t, base);
     return out;
   }
   // where you were aiming before the fingers started to close: 60 ms before the gap last read "open"
@@ -286,9 +383,212 @@ export class GestureEngine {
     const k = Math.min(Math.max(0, t - c.t), this.cfg.predict) / 1000;
     return { x: c.x + c.vx * k, y: c.y + c.vy * k };
   }
-}
 
-const NAMES = { pinch: 'Fingers together: let go to select', drag: 'Fingers together', swipe: 'Swipe', fist: 'Fist: back (hold to keep going)', palm: 'Open hand: swipe or point', thumb: 'Thumbs up: hold to save', point: 'Pointing: touch thumb + finger', hand: 'Hand found' };
+  // ================================ power moves ================================
+  // image point (x / video width, y / video height) -> screen px, mirrored through the cursor's inner box, clamped to the screen
+  scr(x, y) { const M = this.cfg.margin; return [clamp01((1 - x - M.l) / (1 - M.l - M.r)) * this.W, clamp01((y - M.t) / (1 - M.t - M.b)) * this.H]; }
+  evAt(type, c, extra) { const [x, y] = this.scr(c[0] / this.aspect, c[1]); return { type, x, y, ...extra }; } // c: aspect-scaled, like F.c
+
+  // motion history for the power moves: palm centre, wave point, palm size, palm velocity (palms/s over ~60 ms), last 1.2 s
+  motion(F, t) {
+    const C = this.cfg, H = this.mh, l = H[H.length - 1], palm = this.palm;
+    // a tracking glitch (0.8 palm in one frame, as for the swipe): start the history and every stroke over
+    if (l && t - l.t < 50 && Math.hypot(F.c[0] - l.x, F.c[1] - l.y) > .8 * palm) { H.length = 0; this.th = null; this.thPend = null; this.wv.q = null; }
+    let j = H.length - 1; while (j > 0 && t - H[j].t < 60) j--;
+    const b = H[j], k = b && t > b.t ? 1000 / (t - b.t) / palm : 0;
+    this.vel = b ? [(F.c[0] - b.x) * k, (F.c[1] - b.y) * k] : [0, 0];
+    const sz = l ? l.s + (F.ps - l.s) * (1 - Math.exp(-(t - l.t) / C.sizeMs)) : F.ps; // palm size, smoothed over ~sizeMs
+    H.push({ t, x: F.c[0], y: F.c[1], wx: F.wx, s: sz, e: (F.s[1] + F.s[2] + F.s[3] + F.s[4]) / 4, vx: this.vel[0], vy: this.vel[1], open: F.nExt >= 4, pt: F.ext[0] && F.nExt === 1 });
+    while (t - H[0].t > 1200) H.shift();
+  }
+
+  // ---- snap. Returns true while the hand holds the snap's set pose (thumb on the middle fingertip).
+  snapStep(F, t, dt, out) {
+    const C = this.cfg, S = this.sn;
+    if (F.m < C.snapOn && F.m + C.snapNearer < F.gi && F.midR >= C.snapReach && this.speed < C.pinchMaxSpeed) {
+      if (t - S.lastT > C.snapGrace) { S.acc = 0; S.armed = false; S.m = F.m; S.r = F.midR; } // a new contact
+      // the set pose still intact (not already sliding toward the palm): the release is timed from the last such frame,
+      // so a middle finger curling in slowly never passes for a snap
+      if (F.m < S.m + C.snapStill && F.midR > S.r - 2 * C.snapStill) {
+        S.acc += dt; S.lastT = t; S.m = Math.min(S.m, F.m); S.r = Math.max(S.r, F.midR); S.x = F.mc[0]; S.y = F.mc[1]; // anchored: no drifting along
+        if (S.acc >= C.snapHold) S.armed = true;
+      }
+      return S.armed; // only a set held snapHold stops a fist: one jittery fist frame must not
+    }
+    if (!S.armed) return false;
+    const el = t - S.lastT, jump = F.m - S.m;
+    if (el > C.snapLoose) { S.armed = false; S.acc = 0; return false; }
+    const clean = el <= C.snapWin && jump >= C.snapJump && S.r - F.midR >= C.snapDrop;
+    const loose = jump >= C.snapLooseJump && F.m >= C.snapOut && F.midR <= C.snapCurl;
+    if ((clean || loose) && t - this.lastSnap > C.snapCool) {
+      out.events.push(this.evAt('snap', [S.x, S.y]));
+      this.lastSnap = this.snapT = t; S.armed = false; S.acc = 0;
+      if (this.grab) this.grab.eaten = true; this.pend = null; // the pinch from the same contact never fires
+      if (this.fist.on) this.fist.stop = true;                 // nor does the fist the hand snaps into
+    }
+    return false;
+  }
+  snapLive(t) { const S = this.sn; return S.armed && t - S.lastT <= this.cfg.snapLoose; }
+  // a held-back pinch tap goes out once no snap can follow it any more (or is dropped if it has gone stale)
+  flushTap(t, out) { if (this.pend && !this.snapLive(t)) { if (t - this.pend.t <= this.cfg.snapPendMax) out.events.push(this.pend.ev); this.pend = null; } }
+
+  // ---- throw
+  throwStep(F, t, dt, out) {
+    const C = this.cfg, palm = this.palm, v = this.vel, sp = Math.hypot(v[0], v[1]), H = this.mh;
+    const Hm = this.thHome; // the return rule lifts once the hand rests back near where the last throw started
+    if (Hm) { if (t - Hm.t > C.throwHomeMs) this.thHome = null;
+      else if (sp < C.swipeRest && Math.hypot(F.c[0] - Hm.o[0], F.c[1] - Hm.o[1]) < .5 * Hm.len) { if ((Hm.rest += dt) >= C.throwHomeRest) this.thHome = null; } else Hm.rest = 0; }
+    const P = this.thPend;
+    if (P) { if (v[0] * P.u[0] + v[1] * P.u[1] < -C.throwBack * P.peak) this.thPend = null; else if (t - P.t >= C.throwConfirm) this.throwFire(P, t, out); }
+    let T = this.th;
+    if (!T && sp >= C.throwStart) { // a stroke begins: walk back to where this movement started (as for the swipe)
+      const u = [v[0] / sp, v[1] / sp]; let o = H.length - 1, rest = 0;
+      for (let i = H.length - 2; i >= 0; i--) {
+        const seg = ((H[i + 1].x - H[i].x) * u[0] + (H[i + 1].y - H[i].y) * u[1]) / palm, sdt = Math.max(1, H[i + 1].t - H[i].t);
+        if (seg < -.03 || t - H[i].t > 600) break;
+        if (seg / (sdt / 1000) < C.swipeRest) { rest += sdt; if (rest > 90) break; } else { rest = 0; o = i; }
+      }
+      T = this.th = { o: H[o], u, peak: 0, n: 0, pt: 0, bad: false };
+    }
+    if (!T) return;
+    T.n++; if (F.ext[0] && F.nExt === 1) T.pt++;
+    if (this.pinched || t - this.pinchEnd <= C.throwAfterPinch || this.tw.on) T.bad = true; // dragging, or the web sign's own flick
+    T.peak = Math.max(T.peak, sp);
+    if (sp >= C.throwEnd * T.peak) { if (sp > C.throwStart && v[0] * T.u[0] + v[1] * T.u[1] < .5 * sp) this.th = null; return; } // veered off: not one stroke
+    this.th = null; // released: the hand has slowed
+    const cand = this.throwCheck(T, F.c, t);
+    if (cand) this.thPend = cand; // fires throwConfirm later unless the hand swings straight back
+  }
+  throwCheck(T, c, t) {
+    const C = this.cfg, palm = this.palm, H = this.mh;
+    if (T.bad || T.pt * 2 > T.n || T.peak < C.throwPeak || t - this.lastThrow < C.throwCool || this.thPend) return null;
+    const dx = c[0] - T.o.x, dy = c[1] - T.o.y, len = Math.hypot(dx, dy); if (!len) return null;
+    const u = [dx / len, dy / len], lim = Math.max(T.o.t, t - C.throwMs);
+    let j = H.length - 1; while (j > 0 && H[j - 1].t >= lim) j--;
+    if (Math.hypot(c[0] - H[j].x, c[1] - H[j].y) < C.throwLen * palm) return null; // too short within throwMs
+    for (const p of H) if (p.t < T.o.t && T.o.t - p.t < 300 && p.vx * u[0] + p.vy * u[1] < -C.throwRebound * T.peak) return null; // a wave's swing
+    const Hm = this.thHome; // the way back after a throw, unless it ends well past where that throw started
+    if (Hm && u[0] * Hm.u[0] + u[1] * Hm.u[1] < -.5 && (c[0] - Hm.o[0]) * Hm.u[0] + (c[1] - Hm.o[1]) * Hm.u[1] > -C.throwPast * palm) return null;
+    const pk = T.peak * palm, s = this.toScreen([u[0] * pk, u[1] * pk], this.W, this.H);
+    return { t, u, peak: T.peak, o: [T.o.x, T.o.y], len, ev: this.evAt('throw', c, { vx: s[0], vy: s[1] }) };
+  }
+  throwFire(P, t, out) { out.events.push(P.ev); this.thPend = null; this.lastThrow = t; this.thHome = { o: P.o, u: P.u, len: P.len, t, rest: 0 }; }
+  // the hand vanished (blur, or out of the camera's view): a throw waiting to confirm goes now, and a stroke still at
+  // speed counts from where the hand was last seen
+  throwLost(t, out) {
+    if (this.thPend) this.throwFire(this.thPend, t, out);
+    const T = this.th, l = this.mh[this.mh.length - 1];
+    if (T && l && Math.hypot(l.vx, l.vy) >= this.cfg.throwEnd * T.peak) { const cand = this.throwCheck(T, [l.x, l.y], t); if (cand) { this.th = null; this.throwFire(cand, t, out); } }
+  }
+
+  // ---- wave
+  waveStep(F, t, dt, out) {
+    const C = this.cfg, V = this.wv, palm = this.palm, H = this.mh;
+    let j = H.length - 1; while (j > 0 && t - H[j].t < 60) j--; // sideways speed of the wave point, palms/s over ~60 ms
+    const vx = t > H[j].t ? (F.wx - H[j].wx) / palm / ((t - H[j].t) / 1000) : 0;
+    if (Math.abs(vx) < C.waveRest) { V.rest += dt; if (V.rest >= C.waveRestRearm) V.armed = true; } else V.rest = 0;
+    if (!V.armed && t - V.fired >= C.waveRearm) V.armed = true;
+    if (F.nExt >= C.waveFingers && !this.pinched) V.off = 0; else V.off += dt;
+    if (V.off > C.poseGrace || V.rest > C.waveDwell) { V.q = null; return; } // not an open hand, or a pause: no wave under way
+    const x = F.wx / palm, y = F.c[1] / palm, sw = C.waveSwing, p = { x, y, t };
+    const q = V.q || (V.q = { dir: 0, lo: p, hi: p, ext: null, pts: [], turns: 0 });
+    if (!q.dir) { // which way the first swing goes
+      if (x < q.lo.x) q.lo = p; if (x > q.hi.x) q.hi = p;
+      if (x - q.lo.x >= sw) { q.dir = 1; q.pts.push(q.lo); q.ext = p; } else if (q.hi.x - x >= sw) { q.dir = -1; q.pts.push(q.hi); q.ext = p; }
+      return;
+    }
+    if ((x - q.ext.x) * q.dir > 0) q.ext = p; // still swinging out
+    else if ((q.ext.x - x) * q.dir >= sw) { q.pts.push(q.ext); if (q.pts.length > C.waveTurns + 1) q.pts.shift(); q.dir = -q.dir; q.ext = p; q.turns++; } // turned
+    if (q.turns < C.waveTurns || !V.armed) return;
+    const E = q.pts, last = E[E.length - 1]; if (t - E[0].t > C.waveWin || t - last.t > C.waveHalf) return;
+    let amin = 1e9, amax = 0;
+    for (let i = 1; i < E.length; i++) {
+      const ax = Math.abs(E[i].x - E[i - 1].x);
+      if (E[i].t - E[i - 1].t > C.waveHalf || ax < C.waveRatio * Math.abs(E[i].y - E[i - 1].y)) return;
+      amin = Math.min(amin, ax); amax = Math.max(amax, ax);
+    }
+    // the swing under way must carry as far: a big stroke, its return and a little bounce is a swipe coming to rest
+    if (amin < C.waveAmp * amax || Math.abs(x - last.x) < C.waveAmp * amax) return;
+    out.events.push(this.evAt('wave', F.c, { count: q.turns })); V.armed = false; V.fired = t;
+  }
+
+  // ---- push / pull
+  pushStep(F, t, dt, out) {
+    const C = this.cfg, H = this.mh, n = H.length, s = H[n - 1].s;
+    const Hm = this.pushHome; // the way-back rule lifts once the size settles near where the last push / pull started
+    if (Hm) { if (t - Hm.t > C.throwHomeMs) this.pushHome = null; else if (Math.abs(s / Hm.s - 1) < C.pushPast) { if ((Hm.rest += dt) >= C.pushHomeRest) this.pushHome = null; } else Hm.rest = 0; }
+    if (t - this.seen < C.pushEntry || this.pinched || t - this.lastPush < C.pushCool || F.nExt < 4) { this.pushN = 0; return; }
+    let i0 = n - 1; while (i0 > 0 && t - H[i0 - 1].t <= C.pushMs) i0--;
+    let lo = n - 1, hi = n - 1; for (let i = i0; i < n; i++) { if (H[i].s < H[lo].s) lo = i; if (H[i].s > H[hi].s) hi = i; }
+    const dir = s / H[lo].s >= C.pushGrow ? 1 : H[hi].s / s >= C.pushGrow ? -1 : 0;
+    const b = dir > 0 ? lo : hi, B = H[b], k = s / B.s;
+    let no = 0; for (let i = b; i < n; i++) if (H[i].open) no++;
+    // sideways: where the palm would be had it only come nearer (or gone further): perspective about the image centre
+    const cx = .5 * this.aspect + (B.x - .5 * this.aspect) * k, cy = .5 + (B.y - .5) * k;
+    const back = this.pushHome && dir !== this.pushHome.dir && (dir > 0 ? s <= this.pushHome.s * (1 + C.pushPast) : s >= this.pushHome.s * (1 - C.pushPast));
+    if (!dir || no < C.pushOpen * (n - b) || Math.hypot(F.c[0] - cx, F.c[1] - cy) > C.pushSide * Math.max(s, B.s) || back) { this.pushN = 0; return; }
+    if (++this.pushN < 2) return; // two frames running: one odd frame never pushes
+    const rate = Math.abs(Math.log(k)) / Math.max(.033, (t - B.t) / 1000);
+    out.events.push(this.evAt(dir > 0 ? 'push' : 'pull', F.c, { strength: clamp01(rate / C.pushRate) }));
+    this.lastPush = t; this.pushN = 0; this.pushHome = { s: B.s, dir, t, rest: 0 };
+  }
+
+  // ---- clench / spread: runs of 'open', 'fist' and 'bunch' frames (anything else is null)
+  gripStep(F, t, out, fist, open) {
+    const C = this.cfg, G = this.gr, cls = fist ? 'fist' : open && !this.pinched ? 'open' : F.bunch < C.bunch ? 'bunch' : null;
+    if (cls === G.cls) G.n++;
+    else { if (G.cls && G.n >= 2) { G.prev = G.cls; G.prevEnd = G.last; } G.cls = cls; G.n = 1; G.start = t; }
+    if (cls) G.last = t;
+    if (G.n !== 2 || G.start - G.prevEnd > C.gripMs) return;
+    const type = cls === 'fist' && G.prev === 'open' ? 'clench' : cls === 'open' && (G.prev === 'fist' || G.prev === 'bunch') ? 'spread' : null;
+    if (!type || t - (G[type] ?? -1e9) <= C.gripCool) return;
+    const H = this.mh; let rate = 0;
+    for (let i = H.length - 1, j = i; i > 0 && H[i].t >= G.prevEnd - 70; i--) { while (j > 0 && H[i].t - H[j].t < 60) j--; if (H[i].t > H[j].t) rate = Math.max(rate, Math.abs(H[i].e - H[j].e) * 1000 / (H[i].t - H[j].t)); }
+    if (rate >= C.gripRate) { out.events.push(this.evAt(type, F.c)); G[type] = t; }
+  }
+
+  // ---- thwip (web-shooter sign)
+  thwipStep(F, t, dt, out) {
+    const C = this.cfg, W = this.tw, R = F.rho, free = !this.pinched;
+    W.n = free && F.ext[0] && F.ext[3] && F.curl[1] && F.curl[2] && R[0] >= C.thwipOut && R[3] >= C.thwipOut && R[1] <= C.thwipIn && R[2] <= C.thwipIn ? W.n + 1 : 0;
+    if (!W.on && W.n >= 2) Object.assign(W, { on: true, off: 0, acc: 0, done: false, armed: false });
+    if (!W.on) return;
+    if (!(free && R[0] >= C.thwipKeepOut && R[3] >= C.thwipKeepOut && R[1] <= C.thwipKeepIn && R[2] <= C.thwipKeepIn)) { if ((W.off += dt) > C.poseGrace) W.on = false; return; }
+    W.off = 0; W.acc += dt;
+    if (!W.done) { if (W.acc >= C.thwipHold && t - this.lastThwip > C.thwipCool) { this.thwipFire(F, t, out); W.done = true; } return; }
+    // flicks while the sign is held: a burst of palm speed, or the palm jumping toward the camera
+    const H = this.mh; let i = H.length - 1, smin = H[i].s; while (i > 0 && t - H[i - 1].t <= C.thwipGrowMs) smin = Math.min(smin, H[--i].s);
+    const sp = Math.hypot(this.vel[0], this.vel[1]), g = H[H.length - 1].s / smin;
+    if (W.armed && (sp >= C.thwipFlick || g >= C.thwipGrow) && t - this.lastThwip > C.thwipCool) { this.thwipFire(F, t, out); W.armed = false; }
+    else if (!W.armed && sp < C.thwipRearm && g < 1 + (C.thwipGrow - 1) / 2) W.armed = true;
+  }
+  thwipFire(F, t, out) { // aim: index knuckle -> tip; a finger aimed at the lens is too short to read, so then the hand's own direction
+    const d = this.toScreen(Math.hypot(F.idir[0], F.idir[1]) > .35 * F.palm ? F.idir : F.hdir, this.W, this.H), n = Math.hypot(d[0], d[1]) || 1;
+    const [x, y] = this.scr(F.tip.x, F.tip.y);
+    out.events.push({ type: 'thwip', x, y, dx: d[0] / n, dy: d[1] / n }); this.lastThwip = t;
+  }
+
+  // ---- the live hand, every frame with a hand (see startHands' onHand). All fresh objects, so the page may keep them.
+  stream(lm, F, t, base) {
+    const C = this.cfg, M = C.margin, A = this.aspect, kx = this.W / (1 - M.l - M.r), ky = this.H / (1 - M.t - M.b), kz = A / this.palm, z0 = lm[0].z || 0;
+    const L = new Array(21); // not clamped: a hand at the edge of the box is drawn running off the screen, as it is
+    for (let i = 0; i < 21; i++) { const p = lm[i]; L[i] = { x: (1 - p.x - M.l) * kx, y: (p.y - M.t) * ky, z: ((p.z || 0) - z0) * kz }; }
+    const cx = (1 - F.c[0] / A - M.l) * kx, cy = (F.c[1] - M.t) * ky;
+    let S = this.hs;
+    if (!S) S = this.hs = { t, px: cx, py: cy, vx: 0, vy: 0, ext: F.s.slice(), spread: F.spread, size: F.palm };
+    else if (t > S.t) {
+      const dt = t - S.t, av = 1 - Math.exp(-dt / C.handV), ae = 1 - Math.exp(-dt / C.handExt), as = 1 - Math.exp(-dt / C.handSize);
+      S.vx += ((cx - S.px) * 1000 / dt - S.vx) * av; S.vy += ((cy - S.py) * 1000 / dt - S.vy) * av; S.px = cx; S.py = cy; S.t = t;
+      for (let i = 0; i < 5; i++) S.ext[i] += (F.s[i] - S.ext[i]) * ae;
+      S.spread += (F.spread - S.spread) * ae; S.size += (F.palm - S.size) * as;
+    }
+    return { lm: L, c: { x: this.hx.filter(cx, t), y: this.hy.filter(cy, t) }, tip: { x: this.cur.x, y: this.cur.y }, v: { x: S.vx, y: S.vy },
+      palm: S.size * Math.sqrt(kx / A * ky), ext: S.ext.slice(), spread: S.spread, pose: STREAM_POSE[base] || 'other', t };
+  }
+}
+const STREAM_POSE = { pinch: 'pinch', thumb: 'thumb', fist: 'fist', palm: 'open', thwip: 'thwip', point: 'point', hand: 'other' };
+
+const NAMES = { pinch: 'Fingers together: let go to select', drag: 'Fingers together', swipe: 'Swipe', fist: 'Fist: back (hold to keep going)', palm: 'Open hand: swipe or point', thumb: 'Thumbs up: hold to save', thwip: 'Web-shooter sign', point: 'Pointing: touch thumb + finger', hand: 'Hand found' };
 const HOLDS = { fist: 'Fist: back', palm: 'Open hand', thumb: 'Thumbs up: save' };
 const SAY = { pinch: 'Select', grabstart: 'Fingers together', back: 'Fist: back', palm: 'Open hand', thumb: 'Thumbs up: saved' };
 
@@ -332,6 +632,7 @@ export async function startHands(cb) {
       case 'back': if (cb.onBack() === false) eng.stopRepeat(); break;
       case 'palm': cb.onPalm?.(); break;
       case 'thumb': cb.onThumb?.(); break;
+      default: cb.onGesture?.(ev); // the power moves (snap, wave, throw, push, pull, clench, spread, thwip): the page decides
     }
   }
   function detect() {
@@ -349,6 +650,7 @@ export async function startHands(cb) {
     const score = res.handedness?.[0]?.[0]?.score ?? res.handednesses?.[0]?.[0]?.score ?? 1;
     out = eng.update(lm || null, t, { W: innerWidth, H: innerHeight, aspect, score, wl });
     out.events.forEach(fire);
+    if (out.h !== undefined) cb.onHand?.(out.h); // the live hand every frame it is seen; null once when it is given up for lost
     cb.onStroke?.(out.hand && out.stroke || null);
     if (out.hand) cb.onSize?.(out.size);
     cb.onPose(out.hand ? out.pose : null);
