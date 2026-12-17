@@ -284,6 +284,8 @@ function glow(r, g, b) {
 /* ------------------------------------------------------------------------------------------------ */
 /* The power                                                                                        */
 /* ------------------------------------------------------------------------------------------------ */
+const SHOW_TEXT = false; // no labels or instruction text over the effect
+
 export default {
   name: 'Cerebro',
   label: 'Find mutants',
@@ -612,14 +614,14 @@ export default {
           const name = XNAME[st.id] || st.id, wdt = g2.measureText(name.toUpperCase()).width + 10;
           row = x - wdt / 2 < lastR + 6 ? row + 1 : 0; lastR = x + wdt / 2;
           g2.globalAlpha = a * sstep(0.1, 0.45, lt) * 0.9; g2.fillStyle = 'rgb(210,232,255)';
-          g2.fillText(name.toUpperCase(), x, y - r - 30 - row * 15);
+          SHOW_TEXT && g2.fillText(name.toUpperCase(), x, y - r - 30 - row * 15);
         }
       }
       // the instruction, quietly, once everything is found
       const ia = state === ON ? sstep(3.6, 4.2, T) * (1 - sstep(endAt - 0.6, endAt, T)) : 0;
       if (ia > 0.01) {
         g2.globalAlpha = ia * 0.55; g2.fillStyle = 'rgb(200,225,255)'; g2.font = labelsFont;
-        g2.fillText((handMode ? 'SWEEP YOUR HAND  ·  CLOSE IT TO RELEASE' : 'DRAG TO SWEEP THE GLOBE').split('').join(' '), W / 2, Math.min(Hh * 0.9, (stations[0]?.y || Hh) - 64));
+        SHOW_TEXT && g2.fillText((handMode ? 'SWEEP YOUR HAND  ·  CLOSE IT TO RELEASE' : 'DRAG TO SWEEP THE GLOBE').split('').join(' '), W / 2, Math.min(Hh * 0.9, (stations[0]?.y || Hh) - 64));
       }
     }
     let handMode = false;

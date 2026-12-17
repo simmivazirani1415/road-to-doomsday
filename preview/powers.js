@@ -7,7 +7,7 @@
 // The module API is documented in powers/CONTRACT.md. Nothing here runs until a viewer with a power opens.
 
 export const REG = { sm: ['spider'], av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], xm: ['cerebro'], wi: ['watcher'] };
-const VER = '1797481005';
+const VER = '1797481089';
 const HAND_FRESH = 300;        // ms a hand frame stays "current"
 const POINTER_IDLE = 4000;     // ms after the last pointer move that the pointer still counts as the input
 const FLASH_MAX = 3;           // flashes per second, at most (photosensitive safety)
@@ -110,7 +110,9 @@ export function createPowers(app) {
     flashEl.style.transition = `opacity ${ms}ms cubic-bezier(.2,.7,.3,1)`; flashEl.style.opacity = '0';
   }
   let sayT = 0;
-  function say(text, ms = 2400) { sayEl.textContent = text; sayEl.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => sayEl.classList.remove('on'), ms); }
+  // effects are visual only: no captions or typography over the page
+  const SAY_ON = false;
+  function say(text, ms = 2400) { if (!SAY_ON) return; sayEl.textContent = text; sayEl.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => sayEl.classList.remove('on'), ms); }
 
   /* ---------- the host handed to each power ---------- */
   const host = {
