@@ -80,15 +80,16 @@ lenis.on('scroll', () => { if (!snapping) lastScrollAt = performance.now(); });
 addEventListener('touchstart', () => { touching = true; }, { passive: true });
 addEventListener('touchend', () => { touching = false; lastScrollAt = performance.now(); }, { passive: true });
 const yOf = (k) => INTRO + k * STEP;
+let snapT = 0; // when the last go()/toIntro() started (watchdog: lenis.stop() cancels a scroll without calling onComplete)
 let goK = -1; // where the last go() is heading, so repeated gestures stack up instead of re-aiming at the same stop
 const here = () => (snapping ? goK : f < -.5 ? -1 : Math.round(f));
 function go(k, opts = {}) {
   k = clamp(Math.round(k), 0, N - 1); const dist = Math.abs(k - f); goK = k;
-  snapping = true; closeArt();
+  snapping = true; snapT = performance.now(); closeArt();
   lenis.scrollTo(yOf(k), { duration: REDUCED ? 0 : Math.min(2.8, 1 + dist * .2), easing: (t) => 1 - Math.pow(1 - t, 3.2), immediate: !!opts.immediate || REDUCED, force: true, onComplete: () => { snapping = false; } });
   if (opts.immediate || REDUCED) snapping = false;
 }
-function toIntro() { goK = -1; snapping = true; closeArt(); lenis.scrollTo(0, { duration: 1.6, force: true, onComplete: () => { snapping = false; } }); }
+function toIntro() { goK = -1; snapping = true; snapT = performance.now(); closeArt(); lenis.scrollTo(0, { duration: 1.6, force: true, onComplete: () => { snapping = false; } }); }
 
 /* ---------------- the current stop ---------------- */
 const body = document.body, stopEl = $('#stop'), sBody = $('#sBody');
@@ -248,6 +249,9 @@ const POW = createPowers({
   textBlocks: () => $$('.hd .brand, .hd .order, .stop .s-meta, #sTitle, .stop .s-happens, .stop .s-why, .stop .s-cast, .stop .s-acts, .finale > *, .art-cap .kicker, #artName, #artNote').filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }),
 });
 function openArt(id = curId) {
+  // opening mid-glide: land on the stop now. lenis.stop() below would cancel the glide without its onComplete,
+  // leaving `snapping` stuck on and every later tap re-opening this same artifact
+  if (snapping) { const k = order.indexOf(id); if (k >= 0) { goK = k; lenis.scrollTo(yOf(k), { immediate: true, force: true }); } snapping = false; }
   const t = byId[id]; art.style.setProperty('--c', colorOf(id));
   $('#artKick').textContent = `Legacy artifact · ${t.t} (${t.y})`;
   $('#artName').textContent = artName(id) || t.t;
@@ -493,6 +497,7 @@ function frame(now) {
   body.classList.toggle('is-intro', intro);
 
   // snap to the nearest stop once the wheel or finger lets go
+  if (snapping && now - snapT > 3400) snapping = false; // safety net: a glide never lasts this long
   if (!snapping && !touching && !intro && now - lastScrollAt > 170 && Math.abs(fc - k) > .004 && f > -.6) go(k);
   if (!snapping && !touching && f < 0 && f > -.6 && now - lastScrollAt > 170) go(0);
   else if (!snapping && !touching && f <= -.6 && y > 2 && now - lastScrollAt > 170) toIntro();
