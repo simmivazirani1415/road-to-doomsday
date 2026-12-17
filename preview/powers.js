@@ -6,8 +6,8 @@
 // draw on, sound, video effects, screen shake, flashes, captions, the artifact's position, the page's stations.
 // The module API is documented in powers/CONTRACT.md. Nothing here runs until a viewer with a power opens.
 
-export const REG = { sm: ['spider'], av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], lo: ['logan'], xm: ['cerebro'] };
-const VER = '1797480705';
+export const REG = { sm: ['spider'], av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], xm: ['cerebro'], wi: ['watcher'] };
+const VER = '1797481005';
 const HAND_FRESH = 300;        // ms a hand frame stays "current"
 const POINTER_IDLE = 4000;     // ms after the last pointer move that the pointer still counts as the input
 const FLASH_MAX = 3;           // flashes per second, at most (photosensitive safety)
