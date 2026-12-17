@@ -7,7 +7,7 @@
 // The module API is documented in powers/CONTRACT.md. Nothing here runs until a viewer with a power opens.
 
 export const REG = { iw: ['gauntlet'], sm: ['spider'], av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], lo: ['logan'], xm: ['cerebro'] };
-const VER = '1797479340';
+const VER = '1797479435';
 const HAND_FRESH = 300;        // ms a hand frame stays "current"
 const POINTER_IDLE = 4000;     // ms after the last pointer move that the pointer still counts as the input
 const FLASH_MAX = 3;           // flashes per second, at most (photosensitive safety)
@@ -86,8 +86,8 @@ export function createPowers(app) {
   }
 
   /* ---------- layers ---------- */
-  const DPR = () => Math.min(devicePixelRatio || 1, app.mobile() ? 1.25 : 1); // effect canvases stay light so frames hold 60fps
-  function size(c) { const d = Math.min(c._dpr || DPR(), DPR()), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
+  const DPR = () => Math.min(devicePixelRatio || 1, app.mobile() ? 1.75 : 1.5);
+  function size(c) { const d = c._dpr || DPR(), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
   function layer({ z = 'over', dpr = 0 } = {}) {
     const c = document.createElement('canvas'); c.className = 'pow-cv'; c._dpr = dpr || 0; size(c);
     (z === 'under' ? under : root).append(c); layers.push(c); return c;
