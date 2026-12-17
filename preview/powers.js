@@ -6,8 +6,8 @@
 // draw on, sound, video effects, screen shake, flashes, captions, the artifact's position, the page's stations.
 // The module API is documented in powers/CONTRACT.md. Nothing here runs until a viewer with a power opens.
 
-export const REG = { iw: ['gauntlet'], sm: ['spider'], av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], lo: ['logan'], xm: ['cerebro'] };
-const VER = '1797479559';
+export const REG = { sm: ['spider'], av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], lo: ['logan'], xm: ['cerebro'] };
+const VER = '1797480221';
 const HAND_FRESH = 300;        // ms a hand frame stays "current"
 const POINTER_IDLE = 4000;     // ms after the last pointer move that the pointer still counts as the input
 const FLASH_MAX = 3;           // flashes per second, at most (photosensitive safety)
@@ -32,7 +32,7 @@ export function createPowers(app) {
   let shake = { a: 0, t: 0, d: 1 }, flashes = [], heroHideV = 0, unveilV = 0, unveilT = 0, lastBack = -1e9;
 
   /* ---------- sound (Web Audio; files in media/sfx/<name>.mp3; silent if missing) ---------- */
-  const SOUND_ON = false; // effect sounds are off until real recorded sounds replace the synthesized ones
+  const SOUND_ON = true;
   let ac = null, master = null, muted = localStorage.getItem('rtd-sfx') === '0';
   const buffers = new Map();
   function audio() {
@@ -41,14 +41,16 @@ export function createPowers(app) {
     return ac;
   }
   /* names listed in SFX_FILES load from media/sfx/<name>.mp3; everything else is designed in code (powers/sfx-synth.js) */
-  const SFX_FILES = new Set([]);
+  // recorded sounds (CC0, OpenGameArt "100 CC0 SFX" packs) or your own licensed files: name -> file in media/sfx/.
+  // Anything not listed, or a file the browser can't decode, falls back to the synthesized version.
+  const SFX_FILES = new Map([['thunder', 'thunder.ogg'], ['impact', 'impact.ogg'], ['whoosh', 'whoosh.ogg']]);
   let synthMod = null;
   const synthLib = () => (synthMod ||= import(`./powers/sfx-synth.js?v=${VER}`).catch(() => null));
   function loadSfx(name) {
     if (buffers.has(name)) return buffers.get(name);
     const viaSynth = () => synthLib().then((m) => (m && audio() ? m.synth(name, ac.sampleRate) : null)).catch(() => null);
     const p = SFX_FILES.has(name)
-      ? fetch(`./media/sfx/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b && audio() ? ac.decodeAudioData(b) : null)).catch(() => null).then((buf) => buf || viaSynth())
+      ? fetch(`./media/sfx/${SFX_FILES.get(name)}`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b && audio() ? ac.decodeAudioData(b) : null)).catch(() => null).then((buf) => buf || viaSynth())
       : viaSynth();
     buffers.set(name, p); return p;
   }
