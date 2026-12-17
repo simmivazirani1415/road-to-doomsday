@@ -7,7 +7,7 @@
 // The module API is documented in powers/CONTRACT.md. Nothing here runs until a viewer with a power opens.
 
 export const REG = { iw: ['gauntlet'], sm: ['spider'], av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], lo: ['logan'], xm: ['cerebro'] };
-const VER = '1797479435';
+const VER = '1797479559';
 const HAND_FRESH = 300;        // ms a hand frame stays "current"
 const POINTER_IDLE = 4000;     // ms after the last pointer move that the pointer still counts as the input
 const FLASH_MAX = 3;           // flashes per second, at most (photosensitive safety)

@@ -233,6 +233,7 @@ export default {
         if (dead) return;
         dt = Math.min(Math.max(dt, 0), 0.05);
         t += dt; st += dt;
+        if (state === 'gone' && st > 2.5 && !released && !dead) rebuild(false); // never leave the page half-erased: everyone comes back
         if (input && input.src) lastSrc = input.src;
         track.frame(dt, input);
         dust.frame(dt);
