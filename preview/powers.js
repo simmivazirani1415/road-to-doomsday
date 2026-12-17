@@ -6,8 +6,8 @@
 // draw on, sound, video effects, screen shake, flashes, captions, the artifact's position, the page's stations.
 // The module API is documented in powers/CONTRACT.md. Nothing here runs until a viewer with a power opens.
 
-export const REG = { iw: ['gauntlet'], eg: ['nano'], sm: ['spider'], asm: ['webshooter'], cw: ['shield'], im: ['repulsor'], av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], lo: ['logan'], xm: ['cerebro'], lk1: ['tempad'], wi: ['watcher'], nwh: ['kadavus'], mom: ['darkhold'], tb: ['thunderbolts'], ff: ['fantastic'] };
-const VER = '1797478819';
+export const REG = { iw: ['gauntlet'], sm: ['spider'], av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], lo: ['logan'], xm: ['cerebro'] };
+const VER = '1797479340';
 const HAND_FRESH = 300;        // ms a hand frame stays "current"
 const POINTER_IDLE = 4000;     // ms after the last pointer move that the pointer still counts as the input
 const FLASH_MAX = 3;           // flashes per second, at most (photosensitive safety)
@@ -32,6 +32,7 @@ export function createPowers(app) {
   let shake = { a: 0, t: 0, d: 1 }, flashes = [], heroHideV = 0, unveilV = 0, unveilT = 0, lastBack = -1e9;
 
   /* ---------- sound (Web Audio; files in media/sfx/<name>.mp3; silent if missing) ---------- */
+  const SOUND_ON = false; // effect sounds are off until real recorded sounds replace the synthesized ones
   let ac = null, master = null, muted = localStorage.getItem('rtd-sfx') === '0';
   const buffers = new Map();
   function audio() {
@@ -53,7 +54,7 @@ export function createPowers(app) {
   }
   const NOSOUND = { stop() {}, vol() {}, rate() {} };
   function sfx(name, o = {}) {
-    if (!audio()) return NOSOUND;
+    if (!SOUND_ON || !audio()) return NOSOUND;
     if (ac.state === 'suspended') ac.resume().catch(() => {});
     const h = { src: null, g: null, dead: false, stop(ms = 120) { this.dead = true; if (!this.g) return; const t = ac.currentTime; this.g.gain.cancelScheduledValues(t); this.g.gain.setValueAtTime(this.g.gain.value, t); this.g.gain.linearRampToValueAtTime(0, t + ms / 1000); try { this.src.stop(t + ms / 1000 + .05); } catch {} },
       vol(v) { if (this.g) this.g.gain.setTargetAtTime(v, ac.currentTime, .05); }, rate(r) { if (this.src) this.src.playbackRate.setTargetAtTime(r, ac.currentTime, .05); } };
@@ -68,7 +69,7 @@ export function createPowers(app) {
   }
   function setMuted(m) { muted = m; localStorage.setItem('rtd-sfx', m ? '0' : '1'); if (master) master.gain.setTargetAtTime(m ? 0 : .9, ac.currentTime, .05); ui.snd.setAttribute('aria-pressed', String(!m)); ui.snd.classList.toggle('off', m); }
   ui.snd.addEventListener('click', () => { audio(); setMuted(!muted); });
-  setMuted(muted);
+  setMuted(muted); ui.snd.hidden = !SOUND_ON;
 
   /* ---------- video effects (media/vfx/<name>.mp4, pure black backgrounds: blend with 'screen' or 'lighter') ---------- */
   const videos = new Map();
@@ -85,8 +86,8 @@ export function createPowers(app) {
   }
 
   /* ---------- layers ---------- */
-  const DPR = () => Math.min(devicePixelRatio || 1, app.mobile() ? 1.75 : 1.5);
-  function size(c) { const d = c._dpr || DPR(), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
+  const DPR = () => Math.min(devicePixelRatio || 1, app.mobile() ? 1.25 : 1); // effect canvases stay light so frames hold 60fps
+  function size(c) { const d = Math.min(c._dpr || DPR(), DPR()), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
   function layer({ z = 'over', dpr = 0 } = {}) {
     const c = document.createElement('canvas'); c.className = 'pow-cv'; c._dpr = dpr || 0; size(c);
     (z === 'under' ? under : root).append(c); layers.push(c); return c;
@@ -148,7 +149,7 @@ export function createPowers(app) {
     const my = ++token; active = { id, list: files.map((f) => ({ file: f, mod: null, inst: null })) };
     document.body.classList.add('pow-on');
     await Promise.all(active.list.map(async (p) => {
-      try { const m = await import(`./powers/${p.file}.js?v=${VER}`); if (my !== token) return; p.mod = m.default; (p.mod.sfx || []).forEach(loadSfx); (p.mod.vfx || []).forEach(vfx); p.inst = p.mod.create(host) || null; }
+      try { const m = await import(`./powers/${p.file}.js?v=${VER}`); if (my !== token) return; p.mod = m.default; if (SOUND_ON) (p.mod.sfx || []).forEach(loadSfx); (p.mod.vfx || []).forEach(vfx); p.inst = p.mod.create(host) || null; }
       catch (e) { console.warn('power failed to load', p.file, e); }
     }));
     if (my !== token) return;

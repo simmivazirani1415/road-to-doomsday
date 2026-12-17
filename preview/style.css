@@ -630,3 +630,4 @@ body.pow-cine .art-cap{opacity:0;pointer-events:none}
 
 /* powers: a drag on the viewer backdrop must never select caption text */
 html.pow-drag, html.pow-drag * { -webkit-user-select: none !important; user-select: none !important; }
+.pow-snd[hidden]{display:none}
