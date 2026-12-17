@@ -7,7 +7,7 @@
 // The module API is documented in powers/CONTRACT.md. Nothing here runs until a viewer with a power opens.
 
 export const REG = { sm: ['spider'], av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], lo: ['logan'], xm: ['cerebro'] };
-const VER = '1797480221';
+const VER = '1797480629';
 const HAND_FRESH = 300;        // ms a hand frame stays "current"
 const POINTER_IDLE = 4000;     // ms after the last pointer move that the pointer still counts as the input
 const FLASH_MAX = 3;           // flashes per second, at most (photosensitive safety)
@@ -43,7 +43,7 @@ export function createPowers(app) {
   /* names listed in SFX_FILES load from media/sfx/<name>.mp3; everything else is designed in code (powers/sfx-synth.js) */
   // recorded sounds (CC0, OpenGameArt "100 CC0 SFX" packs) or your own licensed files: name -> file in media/sfx/.
   // Anything not listed, or a file the browser can't decode, falls back to the synthesized version.
-  const SFX_FILES = new Map([['thunder', 'thunder.ogg'], ['impact', 'impact.ogg'], ['whoosh', 'whoosh.ogg']]);
+  const SFX_FILES = new Map([['thunder', 'thunder.ogg'], ['impact', 'impact.ogg'], ['whoosh', 'whoosh.ogg'], ['slash', 'slash.ogg'], ['katana-swish', 'katana-swish.ogg'], ['snikt', 'snikt.ogg'], ['portal-open', 'portal-open.wav']]);
   let synthMod = null;
   const synthLib = () => (synthMod ||= import(`./powers/sfx-synth.js?v=${VER}`).catch(() => null));
   function loadSfx(name) {

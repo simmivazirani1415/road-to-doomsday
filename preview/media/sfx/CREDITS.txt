@@ -1,0 +1,7 @@
+Recorded sound effects, all CC0 (public domain), from OpenGameArt.org:
+- thunder.ogg, whoosh.ogg: "100 CC0 SFX #2" (https://opengameart.org/content/100-cc0-sfx-2)
+- impact.ogg: "100 CC0 SFX" (https://opengameart.org/content/100-cc0-sfx)
+- slash.ogg, katana-swish.ogg: "20 Sword Sound Effects" by StarNinjas (https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes)
+- snikt.ogg: same pack (sword clash)
+- portal-open.wav: "Teleport Spell" (https://opengameart.org/content/teleport-spell)
+All other sounds are synthesized in code (powers/sfx-synth.js).
