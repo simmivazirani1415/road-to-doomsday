@@ -312,11 +312,11 @@ function createChaos(host) {
     host.sfx('doom-surge', { vol: 0.8, rate: 0.8 });
     host.sfx('whoosh', { vol: 0.85, rate: 0.92 });
     // a white-hot core and a ring of crimson with rotational kicks (the burst itself is the dye's radial flow)
-    FX.dye(x, y, S * 0.13, 6 * P, 2 * P, 0.35);
+    FX.dye(x, y, S * 0.1, 1.8 * P, 1.4 * P, 0.35);
     const nr = 20;
     for (let i = 0; i < nr; i++) {
       const a = i / nr * TAU + Math.random() * 0.25, r = S * rnd(0.12, 0.34), px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
-      FX.dye(px, py, S * rnd(0.035, 0.075), 2.6 * P, 0.9 * P, Math.random());
+      FX.dye(px, py, S * rnd(0.03, 0.06), 0.8 * P, 0.8 * P, Math.random());
       const ta = a + c.sign * 1.1;
       FX.vel(px, py, S * 0.1, Math.cos(ta) * 1500 * P, Math.sin(ta) * 1500 * P);
     }
@@ -559,7 +559,7 @@ function createChaos(host) {
       const flare = flareT < 2 ? Math.exp(-flareT * 2.2) : 0;
       aura += ((0.55 + 0.5 * breath) * (1 + 0.9 * near + 1.6 * charge) - aura) * (1 - Math.exp(-dt * 4));
       FP.W = W; FP.H = H; FP.alpha = fade;
-      FP.de = 0.95 * dissB; FP.ds = 0.5 * dissB; FP.dv = clench ? 1.2 : 0.35;
+      FP.de = 2.4 * dissB; FP.ds = 1.3 * dissB; FP.dv = clench ? 1.2 : 0.35;
       FP.bk[0] = bk.cx; FP.bk[1] = bk.cy; FP.bk[2] = aura * fade; FP.bk[3] = (flare + 0.6 * charge) * fade;
       if (G) G.frame(dt, t, FP);
       draw2D(dt);
@@ -776,8 +776,9 @@ uniform vec4 u_bk; uniform vec4 u_bm;
 ${NOISE}
 void main(){
   vec4 d=textureLod(u_dye,vUv,0.);
-  float e=max(d.r,0.), s=max(d.g,0.), m=clamp(max(d.b,0.)/(e+.04),0.,1.);
-  float g=max(textureLod(u_dye,vUv,1.5).r,0.)*.35+max(textureLod(u_dye,vUv,3.).r,0.)*.4+max(textureLod(u_dye,vUv,4.5).r,0.)*.42;
+  float e0=max(d.r,0.), s=max(d.g,0.), m=clamp(max(d.b,0.)/(e0+.04),0.,1.);
+  float e=e0/(1.+e0*1.1); // soft knee: dense dye stays crimson-hot instead of clipping to white
+  float g=max(textureLod(u_dye,vUv,1.5).r,0.)*.35+max(textureLod(u_dye,vUv,3.).r,0.)*.4+max(textureLod(u_dye,vUv,4.5).r,0.)*.42; g=g/(1.+g*1.4)*.6;
   vec2 px=vec2(vUv.x*u_res.x,(1.-vUv.y)*u_res.y);
   vec3 col=vec3(0.);
   if(e+g>.002){
@@ -797,6 +798,8 @@ void main(){
     col+=vec3(.6,.025,.07)*halo*(.4+.8*fl)*u_bk.z+vec3(1.,.12,.2)*halo*halo*u_bk.w*.9;
   }
   float sa=(1.-exp(-s*1.15))*.62;
+  float far=length(px-u_bk.xy)/max(u_res.x,u_res.y);
+  col*=.62*(1.-.7*smoothstep(.16,.55,far)); // keep the page legible: smoke concentrates round the book
   o=vec4((col+vec3(.045,0.,.006)*sa)*u_a,sa*u_a);
 }`;
 const V_PUPD = `#version 300 es
