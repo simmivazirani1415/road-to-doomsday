@@ -627,3 +627,6 @@ body.pow-unveil #world{opacity:1}
 body.pow-unveil .art-cap{background:linear-gradient(90deg,rgb(var(--bg-rgb)/.95),rgb(var(--bg-rgb)/.8));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .art-cap{transition:opacity .45s}
 body.pow-cine .art-cap{opacity:0;pointer-events:none}
+
+/* powers: a drag on the viewer backdrop must never select caption text */
+html.pow-drag, html.pow-drag * { -webkit-user-select: none !important; user-select: none !important; }

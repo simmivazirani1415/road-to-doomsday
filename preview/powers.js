@@ -6,12 +6,8 @@
 // draw on, sound, video effects, screen shake, flashes, captions, the artifact's position, the page's stations.
 // The module API is documented in powers/CONTRACT.md. Nothing here runs until a viewer with a power opens.
 
-export const REG = {
-  iw: ['gauntlet'], eg: ['nano'], sm: ['spider'], asm: ['webshooter'], cw: ['shield'], im: ['repulsor'],
-  av: ['tesseract', 'mjolnir'], doom: ['doom'], dw: ['claws'], lo: ['logan'], xm: ['cerebro'], dofp: ['sentinel'],
-  lk1: ['tempad'], lk2: ['yggdrasil'], wi: ['watcher'], nwh: ['kadavus'], mom: ['darkhold'], tb: ['thunderbolts'], ff: ['fantastic'],
-};
-const VER = '1';
+export const REG = { iw: ['gauntlet'], eg: ['nano'], sm: ['spider'], asm: ['webshooter'], cw: ['shield'], im: ['repulsor'], av: ['mjolnir'], doom: ['doom'], wi: ['watcher'], ff: ['fantastic'] };
+const VER = '1797477915';
 const HAND_FRESH = 300;        // ms a hand frame stays "current"
 const POINTER_IDLE = 4000;     // ms after the last pointer move that the pointer still counts as the input
 const FLASH_MAX = 3;           // flashes per second, at most (photosensitive safety)
@@ -43,9 +39,16 @@ export function createPowers(app) {
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = muted ? 0 : .9; master.connect(ac.destination); } catch { ac = null; }
     return ac;
   }
+  /* names listed in SFX_FILES load from media/sfx/<name>.mp3; everything else is designed in code (powers/sfx-synth.js) */
+  const SFX_FILES = new Set([]);
+  let synthMod = null;
+  const synthLib = () => (synthMod ||= import(`./powers/sfx-synth.js?v=${VER}`).catch(() => null));
   function loadSfx(name) {
     if (buffers.has(name)) return buffers.get(name);
-    const p = fetch(`./media/sfx/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b && audio() ? ac.decodeAudioData(b) : null)).catch(() => null);
+    const viaSynth = () => synthLib().then((m) => (m && audio() ? m.synth(name, ac.sampleRate) : null)).catch(() => null);
+    const p = SFX_FILES.has(name)
+      ? fetch(`./media/sfx/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b && audio() ? ac.decodeAudioData(b) : null)).catch(() => null).then((buf) => buf || viaSynth())
+      : viaSynth();
     buffers.set(name, p); return p;
   }
   const NOSOUND = { stop() {}, vol() {}, rate() {} };
@@ -69,9 +72,10 @@ export function createPowers(app) {
 
   /* ---------- video effects (media/vfx/<name>.mp4, pure black backgrounds: blend with 'screen' or 'lighter') ---------- */
   const videos = new Map();
+  const VFX_FILES = new Set([]); /* clips that actually ship; the rest resolve to null (powers are fully procedural without them) */
   function vfx(name) {
     if (videos.has(name)) return videos.get(name);
-    const p = new Promise((res) => {
+    const p = !VFX_FILES.has(name) ? Promise.resolve(null) : new Promise((res) => {
       const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
       let done = false; const ok = () => { if (!done) { done = true; res(v); } }, bad = () => { if (!done) { done = true; res(null); } };
       v.addEventListener('canplaythrough', ok, { once: true }); v.addEventListener('loadeddata', () => setTimeout(ok, 400), { once: true }); v.addEventListener('error', bad, { once: true });
@@ -117,7 +121,7 @@ export function createPowers(app) {
     cinematic(on) { document.body.classList.toggle('pow-cine', !!on); }, // hide the viewer caption for a big moment
     stations() { return app.stations(); },
     textBlocks() { return app.textBlocks(); },
-    hint(text) { ui.hint.textContent = text; },
+    hint(text) { ui.hint.textContent = text == null ? (ui.hintDefault || '') : text; }, // hint(null) restores the default line
     shared,
   };
 
@@ -129,7 +133,7 @@ export function createPowers(app) {
     const handsOn = app.handsOn(), touch = matchMedia('(hover: none)').matches;
     ui.box.hidden = false;
     ui.name.textContent = mods.map((p) => p.mod.name).join(' · ');
-    ui.hint.textContent = mods.map((p) => (handsOn ? p.mod.hint?.hand : (touch && p.mod.hint?.touch) || p.mod.hint?.pointer) || '').filter(Boolean).join(' · ');
+    ui.hint.textContent = ui.hintDefault = mods.map((p) => (handsOn ? p.mod.hint?.hand : (touch && p.mod.hint?.touch) || p.mod.hint?.pointer) || '').filter(Boolean).join(' · ');
     ui.acts.replaceChildren(...mods.map((p) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-steel pow-go'; b.textContent = p.mod.label || 'Use power';
       b.addEventListener('click', (e) => { e.stopPropagation(); audio(); p.inst?.trigger?.(); }); return b;
@@ -165,7 +169,7 @@ export function createPowers(app) {
   function onHand(h) { if (h) { hand = h; handT = performance.now(); } else { hand = null; } }
   function pointerOk(e) { return active && !e.target.closest?.('.art-cap,.hd,.hud,button,a'); }
   app.art.addEventListener('pointerdown', (e) => {
-    if (!pointerOk(e)) return; audio();
+    if (!pointerOk(e)) return; audio(); document.documentElement.classList.add('pow-drag'); getSelection()?.removeAllRanges?.();
     Object.assign(ptr, { x: e.clientX, y: e.clientY, down: true, t: performance.now(), t0: performance.now(), x0: e.clientX, y0: e.clientY, held: false, hist: [[e.clientX, e.clientY, performance.now()]] });
   });
   addEventListener('pointermove', (e) => {
@@ -173,6 +177,7 @@ export function createPowers(app) {
     ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = now; ptr.hist.push([e.clientX, e.clientY, now]); while (ptr.hist.length > 8 || (ptr.hist.length > 2 && now - ptr.hist[0][2] > 120)) ptr.hist.shift();
   }, { passive: true });
   addEventListener('pointerup', (e) => {
+    document.documentElement.classList.remove('pow-drag');
     if (!active || !ptr.down) return; const now = performance.now(); ptr.down = false;
     const dt = now - ptr.t0, dist = Math.hypot(e.clientX - ptr.x0, e.clientY - ptr.y0);
     const h0 = ptr.hist[0] || [e.clientX, e.clientY, now], hs = Math.max(16, now - h0[2]);
@@ -187,7 +192,8 @@ export function createPowers(app) {
     if (ev.type === 'back') { const now = performance.now(); ev.repeat = now - lastBack < 1300; lastBack = now; }
     let used = false;
     for (const p of active.list) { try { if (p.inst?.event?.(ev)) used = true; } catch (e) { console.warn(e); } }
-    if (ev.type === 'back' && ev.repeat) return false; // a held fist always closes the viewer
+    // a held fist closes the viewer, unless a power is mid-move and asks to stay open (e.g. Thor holding a charge)
+    if (ev.type === 'back' && ev.repeat) return active.list.some((p) => { try { return !!p.inst?.keepOpen?.(); } catch { return false; } });
     return used;
   }
 
